@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎬 DemoForge
+# DemoForge
 
 **Turn a GitHub repo, a live site, or a screen recording into a polished product demo video — with AI.**
 
@@ -15,13 +15,36 @@
 ![Playwright](https://img.shields.io/badge/Playwright-browser_agent-2EAD33?logo=playwright&logoColor=white)
 ![Node](https://img.shields.io/badge/Node-22+-5FA04E?logo=nodedotjs&logoColor=white)
 
-[Quick start](#-quick-start) · [Features](#-features) · [Configuration](#-configuration) · [Architecture](#-architecture) · [API](docs/API.md) · [Deployment](#-deployment)
+[Overview](#overview) · [Quick start](#quick-start) · [Features](#features) · [Configuration](#configuration) · [Architecture](#architecture) · [API](docs/API.md) · [Deployment](#deployment) · [Troubleshooting](#troubleshooting)
 
 </div>
 
 ---
 
-## ✨ Features
+## Overview
+
+DemoForge is a self-hostable studio that turns **evidence** — a repository, a deployed site, or your own recordings — into a finished product demo video. Every step is reviewable: AI proposes, you edit and approve, and nothing is rendered until you sign off.
+
+```mermaid
+flowchart LR
+  A[Import<br/>repo / site / manual] --> B[Analyze<br/>evidence only]
+  B --> C[Script<br/>approve gate]
+  C --> D[Voiceover<br/>Gnani.ai]
+  C --> E[Capture<br/>walkthrough / recorder]
+  D --> F[Direct + Subtitles]
+  E --> F
+  F --> G[Edit<br/>7-track timeline]
+  G --> H[Export<br/>FFmpeg MP4]
+```
+
+**Design principles**
+
+- **Evidence first** — features that aren't found in the source are dropped, never invented.
+- **Human in the loop** — analysis, script, walkthrough plan and draft each have an explicit approval step.
+- **Honest labels** — mock voices and heuristic text are always marked as such (see [Honest by design](#honest-by-design)).
+- **Safe by default** — SSRF protection, scoped sessions, sandboxed browser agent, no shell-invoked FFmpeg.
+
+## Features
 
 | Stage | What you get |
 |---|---|
@@ -37,9 +60,14 @@
 | **Templates** | 6 visual templates with live preview. |
 | **Export Center** | One master adapted for YouTube, LinkedIn, Reels, Shorts, Square or a custom ratio; real FFmpeg H.264 + AAC MP4 with live progress. |
 
-## 🚀 Quick start
+## Quick start
 
-**Requirements:** Node.js 22+, PostgreSQL 14+. FFmpeg and FFprobe ship via npm — nothing else to install.
+| Requirement | Version | Notes |
+|---|---|---|
+| Node.js | 22+ | |
+| PostgreSQL | 14+ | Any reachable instance; set via `DATABASE_URL` |
+| FFmpeg / FFprobe | — | Bundled through npm, nothing to install |
+| Chromium | — | Installed with Playwright (only needed for the website walkthrough agent and tests) |
 
 ```bash
 git clone https://github.com/aayush-as69/demorforge.git
@@ -70,7 +98,7 @@ npm run dev
 ```
 </details>
 
-## ⚙️ Configuration
+## Configuration
 
 Copy `.env.example` to `.env`. Secrets are only ever read server-side.
 
@@ -86,7 +114,7 @@ Copy `.env.example` to `.env`. Secrets are only ever read server-side.
 | `MAX_UPLOAD_MB`, `MAX_CONCURRENT_RENDERS`, `MAX_VIDEO_SECONDS` | – | Resource limits (500 / 1 / 900 by default). |
 | `ALLOW_PRIVATE_TARGETS` | – | **Keep `false` in production** — disables SSRF protection when true. |
 
-## 🧰 Scripts
+## Scripts
 
 | Command | What it does |
 |---|---|
@@ -99,7 +127,7 @@ Copy `.env.example` to `.env`. Secrets are only ever read server-side.
 
 Generate SQL migrations with `npx drizzle-kit generate` (output in `drizzle/`).
 
-## 🏗 Architecture
+## Architecture
 
 ```
 src/
@@ -119,7 +147,7 @@ docs/API.md        REST reference
 - **Jobs:** an in-process runner with DB-persisted state. Jobs interrupted by a restart are marked failed and can be retried.
 - **Rendering:** FFmpeg driven directly with argument arrays. Progress comes from `-progress`; a job only completes after the output file is probed and verified.
 
-## 🔍 Honest by design
+## Honest by design
 
 DemoForge labels anything that isn't the real thing:
 
@@ -128,11 +156,11 @@ DemoForge labels anything that isn't the real thing:
 - **Subtitles** are *aligned* to the measured voiceover duration, not ASR-transcribed.
 - **Rendering:** transitions are `cut` and `fade`; highlights are `outline` and `spotlight`. Blur-behind-focus and animated overlay images are not implemented.
 
-## 🔒 Security
+## Security
 
 Scrypt password hashing · HttpOnly SameSite=Lax sessions · Origin checks on mutating requests · ownership checks on every project-scoped resource · layered rate limiting · magic-byte upload validation, size limits, no SVG uploads · `nosniff` + sandbox CSP on served files · storage-key traversal protection · FFmpeg never invoked through a shell · render limits · SSRF protection (public IPs only, re-validated on every redirect and browser request) · browser agent restricted to approved domains with isolated contexts, blocked downloads, no payments or destructive actions, CAPTCHA stop · repository, site and LLM content treated as untrusted data.
 
-## 🧪 Testing
+## Testing
 
 ```bash
 npm test    # needs DATABASE_URL in .env, a migrated database, and Playwright Chromium
@@ -142,7 +170,7 @@ Covers authentication and permissions, SSRF helpers, GitHub import (mocked API),
 
 > The live Gnani endpoint and the S3 storage driver have only been tested against mocks / not against live services.
 
-## 🚢 Deployment
+## Deployment
 
 1. `npm run build && npm start` behind HTTPS.
 2. Set a strong `APP_SECRET` and keep `ALLOW_PRIVATE_TARGETS=false`.
@@ -153,12 +181,30 @@ Covers authentication and permissions, SSRF helpers, GitHub import (mocked API),
 
 Health check: `GET /api/health`.
 
-## 📚 Documentation
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "Can't reach the server" on first load | PostgreSQL isn't running or `DATABASE_URL` is wrong. Fix `.env`, then reload. |
+| `relation "users" does not exist` | Run `npm run db:push` against the same `DATABASE_URL`. |
+| Tests fail immediately | Tests need a migrated database and `.env` (`npm test` loads it with `--env-file`). |
+| Settings shows Playwright **missing** | `npx playwright install chromium` (Linux also: `npx playwright install-deps chromium`). |
+| Voiceover sounds like beeps | No `GNANI_API_KEY` — the labelled MOCK provider is active. |
+| Walkthrough refuses a URL | Private/loopback targets are blocked. For local testing only, set `ALLOW_PRIVATE_TARGETS=true`. |
+| Sign-in loops behind a proxy | Forward `x-forwarded-host` and `x-forwarded-proto` so origin checks pass. |
+
+## Known limitations
+
+- The job runner is in-process: run a single instance (see [Deployment](#deployment)).
+- The live Gnani endpoint and the S3 storage driver are only tested against mocks.
+- Render transitions are `cut` and `fade`; highlights are `outline` and `spotlight`.
+
+## Documentation
 
 - [REST API reference](docs/API.md)
 - [Environment template](.env.example)
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork and create a feature branch.
 2. Make your change; keep `npm run lint`, `npm run typecheck` and `npm test` green.
