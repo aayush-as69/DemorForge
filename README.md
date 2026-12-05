@@ -201,6 +201,10 @@ docker compose up --build        # app on :3000, PostgreSQL included; migrations
 
 The image bundles FFmpeg and Chromium. Health check: `GET /api/health`.
 
+### Render
+
+`render.yaml` is a Blueprint: **New + → Blueprint → pick this repo** creates the Docker web service (2 GB, persistent disk at `/data`) and a managed PostgreSQL database, and generates `APP_SECRET`. You are prompted for the LLM, Gnani and GitHub keys. To use S3 instead of a disk, remove the `disk` block and set `STORAGE_DRIVER=s3` with the `S3_*` variables.
+
 ## Troubleshooting
 
 | Symptom | Fix |
