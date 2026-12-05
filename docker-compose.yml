@@ -1,0 +1,32 @@
+# Local / single-host deployment:  APP_SECRET=$(openssl rand -base64 48) docker compose up --build
+# Scale out: `docker compose up --scale app=3` behind a load balancer — the Postgres-backed queue is multi-instance safe.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: demoforge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-demoforge}
+      POSTGRES_DB: demoforge
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demoforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgresql://demoforge:${POSTGRES_PASSWORD:-demoforge}@db:5432/demoforge
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET (openssl rand -base64 48)}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    volumes: [appdata:/data]
+    shm_size: "1gb" # Chromium needs more than Docker's 64 MB default /dev/shm
+volumes:
+  pgdata:
+  appdata:

@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.github
+.env
+.env.*
+!.env.example
+storage
+tmp-work
+tests
+e2e
+docs
+*.tsbuildinfo
+Dockerfile
+docker-compose.yml

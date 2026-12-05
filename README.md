@@ -181,16 +181,25 @@ Covers authentication and permissions, SSRF helpers, GitHub import (mocked API),
 
 > The live Gnani endpoint and the S3 storage driver have only been tested against mocks / not against live services.
 
+Browser journey: `npm run test:e2e` drives a production build in a real browser (sign-up, project, editor, sign-out). Editor logic (undo/redo, split, reorder) lives in `src/lib/timeline.js` and is unit-tested.
+
 ## Deployment
 
 1. `npm run build && npm start` behind HTTPS.
 2. Set a strong `APP_SECRET` (`openssl rand -base64 48`) and keep `ALLOW_PRIVATE_TARGETS=false` — the server exits on startup otherwise.
 3. Apply schema with versioned migrations: `npm run db:migrate`. Persist PostgreSQL and `STORAGE_DIR` (or use S3).
-4. Run a **single instance** — the job runner is in-process. To scale horizontally, move `src/server/lib/jobs.js` to a queue worker.
+4. Scale out by running more instances against the same database. Jobs live in PostgreSQL and are claimed with `FOR UPDATE SKIP LOCKED`, so no job runs twice; a crashed instance's jobs are marked failed after 30 s without a heartbeat (use Retry). Render concurrency (`MAX_CONCURRENT_RENDERS`) is per instance.
 5. On Linux install Chromium's system libraries: `npx playwright install-deps chromium`.
 6. Allow long requests at the proxy (analysis and voiceover can take 30–120 s) forward `x-forwarded-for` / `x-forwarded-host` / `x-forwarded-proto`, and set `TRUSTED_PROXY_COUNT=1` (or your proxy depth). Also enforce a request body limit at the proxy (e.g. `client_max_body_size 520m` in nginx) as a first line of defence against oversized uploads.
 
-Health check: `GET /api/health`.
+### Docker
+
+```bash
+export APP_SECRET=$(openssl rand -base64 48)
+docker compose up --build        # app on :3000, PostgreSQL included; migrations run on start
+```
+
+The image bundles FFmpeg and Chromium. Health check: `GET /api/health`.
 
 ## Troubleshooting
 
@@ -207,8 +216,8 @@ Health check: `GET /api/health`.
 
 ## Known limitations
 
-- The job runner and rate limiter are in-process: run a single instance (see [Deployment](#deployment)). Move `src/server/lib/jobs.js` to a queue worker and the limiter to Redis before scaling out.
-- The browser agent re-validates every request and verifies the connected IP, but Chromium resolves DNS itself, so a rebinding attacker can still land one request before the session is torn down. Run it on a host with no access to internal networks.
+- The rate limiter is in-process, so limits apply per instance; move it to Redis if you need exact global limits across replicas. The job queue itself is durable and multi-instance safe.
+- The browser agent runs Chromium through a local filtering proxy that resolves names with the SSRF guard and connects to the validated address, which closes the DNS-rebinding window. Defence in depth still applies: run it on a host without access to internal networks.
 - Multipart uploads are size-capped while streaming but parsed in memory (up to `MAX_UPLOAD_MB` per request, `MAX_CONCURRENT_UPLOADS` at once).
 - The live Gnani endpoint and the S3 storage driver are only tested against mocks.
 - Render transitions are `cut` and `fade`; highlights are `outline` and `spotlight`.

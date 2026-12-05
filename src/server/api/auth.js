@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, users } from "../../db/index.js";
 import { r, ApiError } from "../lib/http.js";
 import { v, parse } from "../lib/validate.js";
@@ -29,5 +29,7 @@ export const authRoutes = [
     return { user: { id: u.id, email: u.email, name: u.name } };
   }, { public: true, limit: ["login", 10, 60_000] }),
   r("POST", "/auth/logout", async (c) => { await destroySession(c.req); c.setCookie(clearCookie()); return { ok: true }; }, { public: true }),
+  // Liveness + DB reachability for load balancers / Docker. Public, no data returned.
+  r("GET", "/health", async () => { await db.execute(sql`select 1`); return { ok: true }; }, { public: true }),
   r("GET", "/auth/me", async (c) => ({ user: c.user })),
 ];

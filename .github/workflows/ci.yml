@@ -47,6 +47,8 @@ jobs:
         run: |
           cp .env.example .env
           npm test
+      - name: End-to-end browser journey
+        run: npm run test:e2e
       - name: Dependency audit (production deps)
         run: npm audit --omit=dev --audit-level=high
 
