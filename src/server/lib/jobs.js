@@ -10,7 +10,7 @@ import os from "node:os";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { db, jobs } from "../../db/index.js";
 import { config } from "./config.js";
-import { log } from "./logger.js";
+import { log, errText } from "./logger.js";
 
 const G = globalThis;
 const state = G.__dfQueue || (G.__dfQueue = {
@@ -84,7 +84,7 @@ async function pump() {
       if (!job) break;
       run(job); // intentionally not awaited — runs concurrently, bounded by limitFor()
     }
-  } catch (e) { log.error("queue_pump_failed", { error: e.message }); }
+  } catch (e) { log.error("queue_pump_failed", { error: errText(e) }); }
   finally { state.pumping = false; }
 }
 

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { purgeExpiredSessions } from "./auth.js";
 import { storageRoot } from "../services/storage_service.js";
-import { log } from "./logger.js";
+import { log, errText } from "./logger.js";
 
 const HOUR = 3_600_000;
 const STALE_WORKDIR_MS = 24 * HOUR;
@@ -27,7 +27,7 @@ export async function runMaintenance() {
     const sessions = await purgeExpiredSessions();
     const workDirs = sweepStaleWorkDirs();
     if (sessions || workDirs) log.info("maintenance", { expiredSessionsRemoved: sessions, staleWorkDirsRemoved: workDirs });
-  } catch (e) { log.error("maintenance_failed", { error: e.message }); }
+  } catch (e) { log.error("maintenance_failed", { error: errText(e) }); }
 }
 
 export function startMaintenance() {

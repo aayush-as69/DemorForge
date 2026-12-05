@@ -12,6 +12,8 @@ function scrub(obj, depth = 0) {
   if (typeof obj === "string" && obj.length > 500) return obj.slice(0, 500) + "…";
   return obj;
 }
+/** Message plus the underlying cause (drizzle wraps driver errors, hiding e.g. ENOTFOUND or "relation does not exist"). */
+export const errText = (e) => [e?.message, e?.cause && `cause: ${e.cause.code ? e.cause.code + " " : ""}${e.cause.message}`].filter(Boolean).join(" | ");
 function emit(level, msg, ctx) {
   if (process.env.NODE_ENV === "test" && !process.env.LOG_IN_TESTS) return;
   const line = JSON.stringify({ t: new Date().toISOString(), level, msg, ...(ctx ? { ctx: scrub(ctx) } : {}) });
