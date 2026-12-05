@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, useLoad, fmtTime } from "@/components/api";
 import { useApp, NeedProject } from "@/components/shell";
 import { Btn, Card, CardHead, Badge, Field, Select, Input, Notice, ErrorBox, PageHead, Empty, useToast } from "@/components/ui";
@@ -50,7 +50,8 @@ function Inner() {
   };
   const recs = (assets.data?.assets || []).filter((a) => a.kind === "recording" || (a.kind === "screenshot" && a.sceneId));
   const assign = async (a, sid) => { await api(`/assets/${a.id}`, { method: "PUT", body: { sceneId: sid || null } }); assets.reload(true); };
-  const url = blob ? URL.createObjectURL(blob) : null;
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   return (
     <div className="mx-auto max-w-5xl">
       <PageHead title="Recordings" sub="Record a browser tab or window yourself — the manual fallback for anything the browser agent cannot automate." />

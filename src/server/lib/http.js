@@ -2,6 +2,7 @@ import { ApiError } from "./errors.js";
 import { log } from "./logger.js";
 import { rateLimit } from "./ratelimit.js";
 import { getSessionUser } from "./auth.js";
+import { config } from "./config.js";
 
 export { ApiError };
 
@@ -12,13 +13,28 @@ export const r = (method, pattern, handler, opts = {}) => {
   return { method, rx, keys, handler, opts, pattern };
 };
 
-const clientIp = (req) => (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "local";
+/**
+ * Client address for rate limiting. X-Forwarded-For is client-controlled unless a trusted reverse proxy appends to it,
+ * so it is only consulted when TRUSTED_PROXY_COUNT > 0, and then only the entry added by the outermost trusted proxy is used
+ * (the Nth address from the right) — never the spoofable left-most one. With no trusted proxy every request shares the "direct" bucket.
+ */
+export function clientIp(req) {
+  const n = config.trustedProxies;
+  if (n > 0) {
+    const chain = (req.headers.get("x-forwarded-for") || "").split(",").map((x) => x.trim()).filter(Boolean);
+    const ip = chain[chain.length - n];
+    if (ip && /^[0-9a-fA-F:.]{2,45}$/.test(ip)) return ip;
+  }
+  return "direct";
+}
 
-function checkOrigin(req) {
+export function checkOrigin(req) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
+  const site = req.headers.get("sec-fetch-site");
+  if (site === "cross-site") throw new ApiError(403, "Cross-origin request blocked", "csrf");
   const origin = req.headers.get("origin");
-  if (!origin) return;
-  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  if (!origin) return; // non-browser clients (curl, tests) — session cookies are SameSite=Lax so browsers always send Origin on cross-site writes
+  const host = (config.trustedProxies > 0 && req.headers.get("x-forwarded-host")) || req.headers.get("host");
   try { if (new URL(origin).host !== host) throw 0; } catch { throw new ApiError(403, "Cross-origin request blocked", "csrf"); }
 }
 

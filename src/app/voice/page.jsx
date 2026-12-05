@@ -16,13 +16,15 @@ function Inner() {
   const hist = useLoad(() => (sid ? api(`/scripts/${sid}/voiceovers`) : Promise.resolve({ voiceovers: [] })), [sid]);
   const [cfg, setCfg] = useState({ model: "timbre-v3.0", voice: "Shivani", language: "en-IN", speed: 1 });
   const [busy, setBusy] = useState(""); const [err, setErr] = useState(""); const [results, setResults] = useState([]);
-  const audio = useRef(null);
+  const audio = useRef(null); const objectUrl = useRef(null);
+  const freeUrl = () => { if (objectUrl.current) { URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; } };
+  useEffect(() => () => { audio.current?.pause(); freeUrl(); }, []);
   const model = cat.data?.models.find((m) => m.id === cfg.model);
   useEffect(() => { if (model && !model.voices.some((v) => v.name === cfg.voice)) setCfg((c) => ({ ...c, voice: model.voices[0].name, speed: Math.min(model.speed.max, Math.max(model.speed.min, c.speed)) })); }, [model]); // eslint-disable-line
-  const play = (url) => { if (audio.current) { audio.current.pause(); } audio.current = new Audio(url); audio.current.play().catch(() => toast("Playback was blocked by the browser", "warn")); };
+  const play = (url, { revoke = false } = {}) => { if (audio.current) { audio.current.pause(); } freeUrl(); if (revoke) objectUrl.current = url; audio.current = new Audio(url); audio.current.onended = () => { if (revoke) freeUrl(); }; audio.current.play().catch(() => toast("Playback was blocked by the browser", "warn")); };
   const preview = async () => {
     setBusy("preview"); setErr("");
-    try { const res = await api("/voice/preview", { method: "POST", body: { ...cfg, text: script?.scenes?.[0]?.narration?.slice(0, 300) || "Welcome to DemoForge, your AI demo video studio." } }); const blob = await res.blob(); play(URL.createObjectURL(blob)); } catch (e) { setErr(e.message); } finally { setBusy(""); }
+    try { const res = await api("/voice/preview", { method: "POST", body: { ...cfg, text: script?.scenes?.[0]?.narration?.slice(0, 300) || "Welcome to DemoForge, your AI demo video studio." } }); const blob = await res.blob(); play(URL.createObjectURL(blob), { revoke: true }); } catch (e) { setErr(e.message); } finally { setBusy(""); }
   };
   const generate = async (sceneIds) => {
     setBusy(sceneIds ? sceneIds[0] : "all"); setErr("");

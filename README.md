@@ -105,14 +105,15 @@ Copy `.env.example` to `.env`. Secrets are only ever read server-side.
 | Variable | Required | Purpose |
 |---|:-:|---|
 | `DATABASE_URL` | ✅ | PostgreSQL connection string (also used by `db:push`). |
-| `APP_SECRET` | ✅ in prod | Encrypts temporary walkthrough credentials (AES-256-GCM). Use a long random string. |
+| `APP_SECRET` | ✅ in prod | Encrypts temporary walkthrough credentials (AES-256-GCM). **The server refuses to start in production** if it is missing, a placeholder, or shorter than 32 characters. Generate: `openssl rand -base64 48`. |
+| `TRUSTED_PROXY_COUNT` | – | Reverse proxies in front of the app whose `X-Forwarded-*` headers are trusted (default `0`). Set `1` behind one proxy/load balancer. Required for correct per-client rate limiting and HTTPS detection behind a proxy. |
 | `LLM_PROVIDER` / `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | – | `openai` (any OpenAI-compatible API) or `anthropic`. Without a key, deterministic evidence-only generators run and results are labelled `heuristic`. |
 | `GNANI_API_KEY` / `GNANI_BASE_URL` / `GNANI_MODEL` | – | Real Gnani.ai voices. Without a key a labelled **MOCK** voice is used. |
 | `GITHUB_TOKEN` | – | Higher rate limits and private repos. |
 | `STORAGE_DRIVER` | – | `local` (default, `./storage`) or `s3`. |
 | `STORAGE_DIR`, `S3_*` | – | Local path, or bucket / region / endpoint / keys for S3-compatible storage (MinIO, R2, Spaces). |
-| `MAX_UPLOAD_MB`, `MAX_CONCURRENT_RENDERS`, `MAX_VIDEO_SECONDS` | – | Resource limits (500 / 1 / 900 by default). |
-| `ALLOW_PRIVATE_TARGETS` | – | **Keep `false` in production** — disables SSRF protection when true. |
+| `MAX_UPLOAD_MB`, `MAX_CONCURRENT_UPLOADS`, `MAX_CONCURRENT_RENDERS`, `MAX_VIDEO_SECONDS` | – | Resource limits (500 / 3 / 1 / 900 by default). Invalid values (e.g. `abc`, `0`) stop startup instead of silently disabling a limit. |
+| `ALLOW_PRIVATE_TARGETS` | – | Disables SSRF protection when `true` (local testing only). **Startup fails if set in production.** |
 
 ## Scripts
 
@@ -122,7 +123,9 @@ Copy `.env.example` to `.env`. Secrets are only ever read server-side.
 | `npm run build` / `npm start` | Production build / serve |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` over JS/JSX |
-| `npm run db:push` | Apply the Drizzle schema to `DATABASE_URL` |
+| `npm run db:push` | Sync the Drizzle schema to `DATABASE_URL` (development) |
+| `npm run db:migrate` | Apply versioned SQL migrations from `drizzle/` (production) |
+| `npm run db:generate` | Generate a new SQL migration after editing `src/db/schema.js` |
 | `npm test` | Run the full test suite (see below) |
 
 Generate SQL migrations with `npx drizzle-kit generate` (output in `drizzle/`).
@@ -158,7 +161,14 @@ DemoForge labels anything that isn't the real thing:
 
 ## Security
 
-Scrypt password hashing · HttpOnly SameSite=Lax sessions · Origin checks on mutating requests · ownership checks on every project-scoped resource · layered rate limiting · magic-byte upload validation, size limits, no SVG uploads · `nosniff` + sandbox CSP on served files · storage-key traversal protection · FFmpeg never invoked through a shell · render limits · SSRF protection (public IPs only, re-validated on every redirect and browser request) · browser agent restricted to approved domains with isolated contexts, blocked downloads, no payments or destructive actions, CAPTCHA stop · repository, site and LLM content treated as untrusted data.
+- **Auth & sessions:** scrypt password hashing · random session tokens (only hashes stored) · HttpOnly, SameSite=Lax cookies (`Secure` over HTTPS) · expired sessions purged hourly · per-account login throttle in addition to per-client limits.
+- **Secrets & config:** production refuses to start with a missing/placeholder/short `APP_SECRET`, with `ALLOW_PRIVATE_TARGETS=true`, or with invalid numeric limits. All environment variables are validated at startup.
+- **Request trust:** `X-Forwarded-*` headers are ignored unless `TRUSTED_PROXY_COUNT` says a proxy is in front; the right-most proxy-appended address is used for rate limiting, never the client-supplied left-most one. Cross-site writes are blocked via `Sec-Fetch-Site` and `Origin` checks.
+- **SSRF:** public addresses only. IPv4/IPv6 classification normalises every spelling (IPv4-mapped incl. hex form, NAT64, 6to4, Teredo, ULA, link-local, multicast, documentation ranges). Server-side fetches validate the resolved IP **at connect time**, so DNS answers can't change between check and use. The browser agent re-validates every request (no caching) and tears the session down if a response came from a private address.
+- **Uploads:** magic-byte validation, no SVG, hard byte cap enforced while the body streams (so chunked/lying `Content-Length` can't exhaust memory), concurrent-upload gate, per-kind size limits.
+- **Approvals:** exports require the master draft **and** each selected platform version to be approved. Editing a version, or changing its draft, resets approval; the render job re-checks before it starts.
+- **Browser agent:** approved domains only, isolated contexts, blocked downloads, no payments or destructive actions, CAPTCHA stop; repository, site and LLM content is treated as untrusted data.
+- **Hardening:** global security headers (CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS in production) · sandbox CSP on served media · storage-key traversal protection · FFmpeg never invoked through a shell · ownership checks on every project-scoped resource.
 
 ## Testing
 
@@ -173,11 +183,11 @@ Covers authentication and permissions, SSRF helpers, GitHub import (mocked API),
 ## Deployment
 
 1. `npm run build && npm start` behind HTTPS.
-2. Set a strong `APP_SECRET` and keep `ALLOW_PRIVATE_TARGETS=false`.
-3. Persist PostgreSQL and `STORAGE_DIR` (or use S3).
+2. Set a strong `APP_SECRET` (`openssl rand -base64 48`) and keep `ALLOW_PRIVATE_TARGETS=false` — the server exits on startup otherwise.
+3. Apply schema with versioned migrations: `npm run db:migrate`. Persist PostgreSQL and `STORAGE_DIR` (or use S3).
 4. Run a **single instance** — the job runner is in-process. To scale horizontally, move `src/server/lib/jobs.js` to a queue worker.
 5. On Linux install Chromium's system libraries: `npx playwright install-deps chromium`.
-6. Allow long requests at the proxy (analysis and voiceover can take 30–120 s) and forward `x-forwarded-host` / `x-forwarded-proto`.
+6. Allow long requests at the proxy (analysis and voiceover can take 30–120 s) forward `x-forwarded-for` / `x-forwarded-host` / `x-forwarded-proto`, and set `TRUSTED_PROXY_COUNT=1` (or your proxy depth). Also enforce a request body limit at the proxy (e.g. `client_max_body_size 520m` in nginx) as a first line of defence against oversized uploads.
 
 Health check: `GET /api/health`.
 
@@ -191,11 +201,14 @@ Health check: `GET /api/health`.
 | Settings shows Playwright **missing** | `npx playwright install chromium` (Linux also: `npx playwright install-deps chromium`). |
 | Voiceover sounds like beeps | No `GNANI_API_KEY` — the labelled MOCK provider is active. |
 | Walkthrough refuses a URL | Private/loopback targets are blocked. For local testing only, set `ALLOW_PRIVATE_TARGETS=true`. |
-| Sign-in loops behind a proxy | Forward `x-forwarded-host` and `x-forwarded-proto` so origin checks pass. |
+| Sign-in fails with "Cross-origin request blocked" behind a proxy | Forward `x-forwarded-host` / `x-forwarded-proto` **and** set `TRUSTED_PROXY_COUNT=1` so they are honoured. |
+| Server exits immediately in production | Read the message: it names the invalid setting (`APP_SECRET`, `ALLOW_PRIVATE_TARGETS`, a numeric limit, …). |
 
 ## Known limitations
 
-- The job runner is in-process: run a single instance (see [Deployment](#deployment)).
+- The job runner and rate limiter are in-process: run a single instance (see [Deployment](#deployment)). Move `src/server/lib/jobs.js` to a queue worker and the limiter to Redis before scaling out.
+- The browser agent re-validates every request and verifies the connected IP, but Chromium resolves DNS itself, so a rebinding attacker can still land one request before the session is torn down. Run it on a host with no access to internal networks.
+- Multipart uploads are size-capped while streaming but parsed in memory (up to `MAX_UPLOAD_MB` per request, `MAX_CONCURRENT_UPLOADS` at once).
 - The live Gnani endpoint and the S3 storage driver are only tested against mocks.
 - Render transitions are `cut` and `fade`; highlights are `outline` and `spotlight`.
 

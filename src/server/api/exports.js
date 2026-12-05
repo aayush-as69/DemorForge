@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { and, eq, desc, inArray } from "drizzle-orm";
-import { db, drafts, versions, jobs, assets, voiceovers, projects, scripts } from "../../db/index.js";
+import { db, drafts, versions, jobs, assets, voiceovers, projects } from "../../db/index.js";
 import { r, ApiError } from "../lib/http.js";
 import { v, parse } from "../lib/validate.js";
 import { ownedDraft, ownedVersion, ownedJob } from "../lib/access.js";
@@ -9,7 +9,6 @@ import { renderTimeline, RESOLUTIONS } from "../services/video_renderer.js";
 import { workDir, newKey, prepareKeyPath, registerFile } from "../services/storage_service.js";
 import { synthesize, gnaniConfigured } from "../services/gnani_service.js";
 import { storeAsset } from "../services/recording_service.js";
-import { videoFrameToPng } from "../services/media_service.js";
 import { generateSubtitles } from "../services/subtitle_service.js";
 import { loadAssetsForRender, timelineAssetIds, logActivity } from "./util.js";
 
@@ -35,8 +34,9 @@ registerJobHandler("render", async ({ draftId, versionId, resolution }, ctx) => 
   const userId = ctx.job.userId;
   const [draft] = await db.select().from(drafts).where(eq(drafts.id, draftId)).limit(1);
   if (!draft) throw new Error("Draft no longer exists");
+  if (draft.status !== "approved") throw new Error("Draft is no longer approved — approve it again before rendering");
   let timeline = JSON.parse(JSON.stringify(draft.timeline)); let platform = "master"; let label = draft.name;
-  if (versionId) { const [ver] = await db.select().from(versions).where(eq(versions.id, versionId)).limit(1); if (!ver) throw new Error("Version no longer exists"); timeline = JSON.parse(JSON.stringify(ver.timeline)); platform = ver.platform; label = `${draft.name} · ${ver.label}`; }
+  if (versionId) { const [ver] = await db.select().from(versions).where(eq(versions.id, versionId)).limit(1); if (!ver) throw new Error("Version no longer exists"); if (ver.status !== "approved") throw new Error(`Version “${ver.label}” is not approved — approve it again before rendering`); timeline = JSON.parse(JSON.stringify(ver.timeline)); platform = ver.platform; label = `${draft.name} · ${ver.label}`; }
   else if (resolution && RESOLUTIONS[resolution]) { [timeline.width, timeline.height] = RESOLUTIONS[resolution]; }
   const projectId = draft.projectId;
   const regenerated = await ensureVoices(timeline, { projectId, userId, ctx });
@@ -57,6 +57,9 @@ registerJobHandler("render", async ({ draftId, versionId, resolution }, ctx) => 
   } catch (e) {
     fs.rmSync(outPath, { force: true }); fs.rmSync(wd, { recursive: true, force: true });
     throw e;
+  } finally {
+    // Intermediate segments are never needed after the job ends; the registered export file lives under its own storage key.
+    fs.rmSync(wd, { recursive: true, force: true });
   }
 });
 
@@ -72,6 +75,7 @@ export const exportRoutes = [
     for (const vid of b.versionIds || []) {
       const ver = await ownedVersion(c.user, vid);
       if (ver.draftId !== d.id) throw new ApiError(404, "Version not found", "not_found");
+      if (ver.status !== "approved") throw new ApiError(409, `Approve the “${ver.label}” version before exporting it. Editing a version resets its approval.`, "version_not_approved");
       created.push(await enqueueJob({ userId: c.user.id, projectId: d.projectId, type: "render", label: `${d.name} · ${ver.label}`, params: { draftId: d.id, versionId: ver.id } }));
     }
     return { jobs: created.map((j) => shapeJob(j)) };
@@ -95,4 +99,3 @@ export const exportRoutes = [
   r("POST", "/jobs/:id/retry", async (c) => { const j = await ownedJob(c.user, c.params.id); if (!["failed", "cancelled"].includes(j.status)) throw new ApiError(409, "Only failed or cancelled jobs can be retried", "invalid_state"); return { job: shapeJob(await retryJob(j)) }; }),
   r("DELETE", "/jobs/:id", async (c) => { const j = await ownedJob(c.user, c.params.id); if (["queued", "running"].includes(j.status)) throw new ApiError(409, "Cancel the job first", "invalid_state"); await db.delete(jobs).where(eq(jobs.id, j.id)); return { ok: true }; }),
 ];
-export const _x = [scripts, videoFrameToPng];

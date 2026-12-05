@@ -1,5 +1,5 @@
 import { and, eq, desc } from "drizzle-orm";
-import { db, scripts, voiceovers, assets } from "../../db/index.js";
+import { db, scripts, voiceovers } from "../../db/index.js";
 import { r, ApiError } from "../lib/http.js";
 import { v, parse } from "../lib/validate.js";
 import { ownedProject, ownedScript } from "../lib/access.js";
@@ -112,4 +112,3 @@ export const scriptRoutes = [
     return { ok: true };
   }),
 ];
-export const _unused = assets;

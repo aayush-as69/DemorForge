@@ -38,10 +38,10 @@ registerJobHandler("walkthrough", async ({ walkthroughId }, ctx) => {
   if (!wt) throw new Error("Walkthrough not found");
   await db.update(walkthroughs).set({ status: "running", error: null, updatedAt: new Date() }).where(eq(walkthroughs.id, wt.id));
   const user = { id: ctx.job.userId };
-  let creds = null;
+  let creds = null; let dir = null;
   try {
     if (wt.credentialsEnc && wt.credentialsApproved) creds = JSON.parse(decryptSecret(wt.credentialsEnc));
-    const dir = await workDir(`wt-${wt.id}`);
+    dir = await workDir(`wt-${wt.id}`);
     const out = await runWorkflows({ plan: wt.plan, inspection: wt.inspection, allowedHosts: wt.allowedHosts, credentials: creds, workDir: dir, onLog: ctx.log, onProgress: ctx.progress, signal: ctx.signal, onChild: ctx.onChild });
     const workflows = [];
     for (const w of out.workflows) {
@@ -71,6 +71,8 @@ registerJobHandler("walkthrough", async ({ walkthroughId }, ctx) => {
     await db.update(walkthroughs).set({ status: e.cancelled ? "cancelled" : "failed", error: e.cancelled ? "Cancelled" : String(e.message).slice(0, 500), updatedAt: new Date() }).where(eq(walkthroughs.id, wt.id));
     throw e;
   } finally {
+    // Raw browser recordings were copied into storage as assets above; the scratch directory is no longer needed.
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
     // credentials are only kept as long as required
     await db.update(walkthroughs).set({ credentialsEnc: null }).where(eq(walkthroughs.id, wt.id));
   }

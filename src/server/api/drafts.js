@@ -1,4 +1,4 @@
-import { and, eq, desc, inArray } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { db, drafts, versions, voiceovers, assets, scripts, projects } from "../../db/index.js";
 import { r, ApiError } from "../lib/http.js";
 import { v, parse } from "../lib/validate.js";
@@ -11,6 +11,9 @@ import { TEMPLATES, getTemplate } from "../services/templates.js";
 import { logActivity } from "./util.js";
 
 const loadAssets = async (projectId) => Object.fromEntries((await db.select().from(assets).where(eq(assets.projectId, projectId))).map((a) => [a.id, a]));
+/** A platform version is derived from its draft: when the draft's content changes, every version's approval is no longer valid. */
+const invalidateVersions = (draftId) => db.update(versions).set({ status: "draft", updatedAt: new Date() }).where(eq(versions.draftId, draftId));
+
 const timelineSchema = (tl) => {
   if (!tl || typeof tl !== "object" || !Array.isArray(tl.scenes)) throw new ApiError(422, "timeline.scenes must be an array", "validation_error");
   if (tl.scenes.length > 80) throw new ApiError(422, "Too many scenes", "validation_error");
@@ -49,6 +52,7 @@ export const draftRoutes = [
     if (b.name) patch.name = b.name;
     if (b.timeline) { patch.timeline = timelineSchema(b.timeline); patch.templateId = getTemplate(b.timeline.templateId).id; patch.status = "draft"; patch.approvedAt = null; }
     const [u] = await db.update(drafts).set(patch).where(eq(drafts.id, d.id)).returning();
+    if (b.timeline) await invalidateVersions(d.id);
     return { draft: u };
   }),
   r("DELETE", "/drafts/:id", async (c) => { const d = await ownedDraft(c.user, c.params.id); await db.delete(drafts).where(eq(drafts.id, d.id)); return { ok: true }; }),
@@ -63,7 +67,7 @@ export const draftRoutes = [
   r("POST", "/drafts/:id/split", async (c) => {
     const d = await ownedDraft(c.user, c.params.id);
     const b = parse({ sceneId: v.str({ max: 40 }), at: v.num({ min: 0.5, max: 300 }) }, await c.json());
-    try { const tl = splitScene(JSON.parse(JSON.stringify(d.timeline)), b.sceneId, b.at); const [u] = await db.update(drafts).set({ timeline: tl, updatedAt: new Date(), status: "draft", approvedAt: null }).where(eq(drafts.id, d.id)).returning(); return { draft: u }; }
+    try { const tl = splitScene(JSON.parse(JSON.stringify(d.timeline)), b.sceneId, b.at); const [u] = await db.update(drafts).set({ timeline: tl, updatedAt: new Date(), status: "draft", approvedAt: null }).where(eq(drafts.id, d.id)).returning(); await invalidateVersions(d.id); return { draft: u }; }
     catch (e) { throw new ApiError(422, e.message, "validation_error"); }
   }),
   /* ---- subtitles ---- */
@@ -101,6 +105,7 @@ export const draftRoutes = [
     if (!d.direction?.plan) throw new ApiError(409, "Generate a direction plan first", "invalid_state");
     const tl = applyDirection(JSON.parse(JSON.stringify(d.timeline)), d.direction);
     const [u] = await db.update(drafts).set({ timeline: tl, status: "draft", approvedAt: null, updatedAt: new Date() }).where(eq(drafts.id, d.id)).returning();
+    await invalidateVersions(d.id);
     await logActivity(d.projectId, c.user.id, "director", `Applied ${d.direction.plan.filter((x) => x.status === "approved").length} approved visual treatment(s)`);
     return { draft: u };
   }),
@@ -125,10 +130,16 @@ export const draftRoutes = [
     const b = parse({ timeline: v.obj({ optional: true }), status: v.oneOf(["draft", "approved"], { optional: true }) }, await c.json());
     const patch = { updatedAt: new Date() };
     if (b.timeline) { patch.timeline = timelineSchema(b.timeline); patch.status = "draft"; }
-    if (b.status) patch.status = b.status;
+    if (b.status) {
+      if (b.status === "approved") {
+        const parent = await ownedDraft(c.user, ver.draftId);
+        if (parent.status !== "approved") throw new ApiError(409, "Approve the master draft first — platform versions are derived from it.", "draft_not_approved");
+        if (!(b.timeline ? b.timeline.scenes : ver.timeline.scenes)?.length) throw new ApiError(409, "Nothing to approve", "empty");
+      }
+      patch.status = b.status;
+    }
     const [u] = await db.update(versions).set(patch).where(eq(versions.id, ver.id)).returning();
     return { version: u };
   }),
   r("DELETE", "/versions/:id", async (c) => { const ver = await ownedVersion(c.user, c.params.id); await db.delete(versions).where(eq(versions.id, ver.id)); return { ok: true }; }),
 ];
-export const _u = inArray;

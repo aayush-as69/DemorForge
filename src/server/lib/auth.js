@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { promisify } from "node:util";
-import { eq, and, gt } from "drizzle-orm";
+import { eq, and, gt, lt } from "drizzle-orm";
 import { db, users, sessions } from "../../db/index.js";
 import { sha256 } from "./crypto.js";
+import { config } from "./config.js";
 
 const scrypt = promisify(crypto.scrypt);
 export const COOKIE = "df_session";
@@ -29,7 +30,8 @@ export async function createSession(userId) {
 }
 
 export function cookieString(token, expiresAt, req) {
-  const secure = (req.headers.get("x-forwarded-proto") || new URL(req.url).protocol.replace(":", "")) === "https";
+  const proto = (config.trustedProxies > 0 && req.headers.get("x-forwarded-proto")) || new URL(req.url).protocol.replace(":", "");
+  const secure = proto === "https";
   return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${secure ? "; Secure" : ""}`;
 }
 export const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
@@ -58,4 +60,10 @@ export async function getSessionUser(req) {
 export async function destroySession(req) {
   const token = readCookie(req);
   if (token) await db.delete(sessions).where(eq(sessions.id, sha256(token)));
+}
+
+/** Deletes expired sessions; returns how many were removed. */
+export async function purgeExpiredSessions() {
+  const rows = await db.delete(sessions).where(lt(sessions.expiresAt, new Date())).returning({ id: sessions.id });
+  return rows.length;
 }

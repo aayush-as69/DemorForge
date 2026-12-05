@@ -4,7 +4,8 @@
 //  - each workflow runs in an isolated, non-persistent browser context with video recording
 import fs from "node:fs";
 import path from "node:path";
-import { assertPublicUrl, hostAllowed } from "../lib/ssrf.js";
+import { assertPublicUrl, hostAllowed, isPrivateIp } from "../lib/ssrf.js";
+import { config } from "../lib/config.js";
 import { log } from "../lib/logger.js";
 
 export const DANGER = /\b(buy|purchase|pay(ment)?|checkout|check-out|place order|order now|subscribe|unsubscribe|delete|remove|cancel|deactivate|close account|donate|transfer|withdraw|send money|publish|log ?out|sign ?out|reset|erase|confirm|submit order|upgrade|billing)\b/i;
@@ -26,12 +27,8 @@ export async function openBrowser() {
   return c.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
 }
 
-const hostCache = new Map();
-async function publicHost(urlStr) {
-  const host = new URL(urlStr).hostname; const hit = hostCache.get(host);
-  if (hit && Date.now() - hit < 300_000) return true;
-  await assertPublicUrl(urlStr); hostCache.set(host, Date.now()); return true;
-}
+/** Validates the target on EVERY call. No caching: a cached "this host is public" verdict would let a DNS answer change (rebinding) bypass the check. */
+async function publicHost(urlStr) { await assertPublicUrl(urlStr); return true; }
 
 const CURSOR_SCRIPT = `(() => { if (window.__dfCursor) return; window.__dfCursor = 1;
  const add = () => { if (!document.body) return setTimeout(add, 50);
@@ -54,6 +51,17 @@ export async function guardedContext(browser, { allowedHosts, recordDir, storage
       await publicHost(u);
       return route.continue();
     } catch { return route.abort("blockedbyclient"); }
+  });
+  // Defence in depth against DNS rebinding: the browser resolves names itself, so verify the address it actually connected to.
+  // If any response came from a private/reserved address the whole context is torn down and the run fails.
+  ctx.on("response", async (res) => {
+    try {
+      const addr = await res.serverAddr();
+      if (addr && !config.allowPrivateTargets && isPrivateIp(addr.ipAddress)) {
+        log.warn("browser_ssrf_blocked", { url: res.url().slice(0, 200), ip: addr.ipAddress });
+        await ctx.close().catch(() => {});
+      }
+    } catch { /* response/context already gone */ }
   });
   ctx.on("page", (p) => { if (ctx.pages().length > 1) p.close().catch(() => {}); }); // popups/new tabs are closed
   return ctx;

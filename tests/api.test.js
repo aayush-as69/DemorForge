@@ -120,9 +120,24 @@ test("P2: director plan → approve → apply; platform versions → export YouT
   assert.deepEqual(vs.json.versions.map((v) => `${v.width}x${v.height}`), ["1920x1080", "1080x1080", "1080x1920"]);
   // render the small custom version for speed
   const cv = await call("a", "POST", `/drafts/${draft.id}/versions`, { platforms: ["custom"], custom: { width: 640, height: 360 } });
-  const ex = await call("a", "POST", `/exports`, { draftId: draft.id, versionIds: [cv.json.versions[0].id] }); assert.equal(ex.status, 200);
+  const cvId = cv.json.versions[0].id;
+  // a platform version must be approved on its own — the parent draft's approval does not cover it
+  assert.equal(cv.json.versions[0].status, "draft");
+  const blocked = await call("a", "POST", `/exports`, { draftId: draft.id, versionIds: [cvId] }); assert.equal(blocked.status, 409); assert.equal(blocked.json.code, "version_not_approved");
+  assert.equal((await call("b", "PUT", `/versions/${cvId}`, { status: "approved" })).status, 404); // other users cannot approve it
+  assert.equal((await call("a", "PUT", `/versions/${cvId}`, { status: "approved" })).status, 200);
+  const ex = await call("a", "POST", `/exports`, { draftId: draft.id, versionIds: [cvId] }); assert.equal(ex.status, 200);
   const job = await waitJob("a", ex.json.jobs[0].id); assert.equal(job.status, "completed", job.error + job.log);
   assert.equal(job.result.width, 640);
+  // editing a version resets its approval, so the modified content can't be exported under the old approval
+  const verRow = (await call("a", "GET", `/drafts/${draft.id}/versions`)).json.versions.find((x) => x.id === cvId);
+  assert.equal((await call("a", "PUT", `/versions/${cvId}`, { timeline: verRow.timeline })).json.version.status, "draft");
+  assert.equal((await call("a", "POST", `/exports`, { draftId: draft.id, versionIds: [cvId] })).status, 409);
+  // changing the master draft invalidates every version's approval; re-approve the draft afterwards
+  await call("a", "PUT", `/versions/${cvId}`, { status: "approved" });
+  await call("a", "PUT", `/drafts/${draft.id}`, { timeline: (await call("a", "GET", `/drafts/${draft.id}`)).json.draft.timeline });
+  assert.equal((await call("a", "GET", `/drafts/${draft.id}/versions`)).json.versions.find((x) => x.id === cvId).status, "draft");
+  assert.equal((await call("a", "POST", `/drafts/${draft.id}/approve`, {})).status, 200);
   // cancel + retry
   const slow = await call("a", "POST", `/exports`, { draftId: draft.id, resolution: "1280x720", master: true });
   await new Promise((r) => setTimeout(r, 1200));
@@ -164,4 +179,34 @@ test("website walkthrough: SSRF block, inspect, plan, approval gates, credential
   const shots = done.assets.filter((a) => a.kind === "screenshot" && a.meta.source === "walkthrough"); assert.ok(shots.length >= 1 && shots[0].meta.elements.length > 0);
   // scene association
   assert.ok(done.walkthrough.results.sceneLinks.length >= 1);
+});
+
+test("uploads: oversized bodies are rejected while streaming, even without a Content-Length header", async () => {
+  const prev = process.env.MAX_UPLOAD_MB; process.env.MAX_UPLOAD_MB = "1";
+  try {
+    const p = (await call("a", "POST", "/projects", { name: "Upload limits", description: "x" })).json.project;
+    const form = new FormData(); form.set("kind", "recording"); form.set("file", new Blob([new Uint8Array(4 * 1024 * 1024)], { type: "video/mp4" }), "big.mp4");
+    const enc = new Response(form); const ct = enc.headers.get("content-type");
+    // chunked: no Content-Length, so only the byte counter can stop it
+    const chunked = new Request(`http://localhost/api/projects/${p.id}/assets`, { method: "POST", headers: { cookie: users.a.cookie, "content-type": ct }, body: enc.body, duplex: "half" });
+    assert.equal(chunked.headers.get("content-length"), null);
+    const res = await handle(chunked, `/projects/${p.id}/assets`);
+    assert.equal(res.status, 413); assert.equal((await res.json()).code, "too_large");
+    // declared size over the limit is refused before reading any body
+    const declared = new Request(`http://localhost/api/projects/${p.id}/assets`, { method: "POST", headers: { cookie: users.a.cookie, "content-type": ct, "content-length": String(50 * 1024 * 1024) }, body: "x" });
+    assert.equal((await handle(declared, `/projects/${p.id}/assets`)).status, 413);
+    // a non-multipart body is a 400, not a crash
+    const bad = await handle(new Request(`http://localhost/api/projects/${p.id}/assets`, { method: "POST", headers: { cookie: users.a.cookie, "content-type": "application/json" }, body: "{}" }), `/projects/${p.id}/assets`);
+    assert.equal(bad.status, 400);
+  } finally { if (prev === undefined) delete process.env.MAX_UPLOAD_MB; else process.env.MAX_UPLOAD_MB = prev; }
+});
+
+test("auth: spoofed X-Forwarded-For cannot bypass the per-account login throttle", async () => {
+  const email = `victim${Date.now()}@test.dev`;
+  let last = 0;
+  for (let i = 0; i < 12; i++) {
+    const res = await handle(new Request("http://localhost/api/auth/login", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.${i + 1}` }, body: JSON.stringify({ email, password: "wrong-password" }) }), "/auth/login");
+    last = res.status;
+  }
+  assert.equal(last, 429);
 });

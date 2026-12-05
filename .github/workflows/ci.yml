@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app_db
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app_db
+      APP_SECRET: ci-only-secret-ci-only-secret-ci-only-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Apply migrations
+        run: npx drizzle-kit migrate
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test
+        run: |
+          cp .env.example .env
+          npm test
+      - name: Dependency audit (production deps)
+        run: npm audit --omit=dev --audit-level=high
+
+  # Fails the build if a production server would start with an unsafe configuration.
+  config-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - name: Production start must refuse a missing APP_SECRET
+        run: |
+          set +e
+          NODE_ENV=production DATABASE_URL=postgresql://x/y APP_SECRET= timeout 60 npx next start -p 3099
+          code=$?
+          test "$code" -eq 1

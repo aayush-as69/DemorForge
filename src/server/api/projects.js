@@ -50,9 +50,11 @@ export const projectRoutes = [
     if (q) conds.push(or(ilike(projects.name, `%${String(q).slice(0, 80).replace(/[%_]/g, "")}%`), ilike(projects.description, `%${String(q).slice(0, 80).replace(/[%_]/g, "")}%`)));
     if (["github", "website", "manual"].includes(source)) conds.push(eq(projects.sourceType, source));
     const col = { name: projects.name, created: projects.createdAt, updated: projects.updatedAt }[sort] || projects.updatedAt;
-    const rows = await db.select().from(projects).where(and(...conds)).orderBy(order === "asc" ? asc(col) : desc(col));
+    const limit = Math.min(Math.max(parseInt(c.query.limit, 10) || 200, 1), 200), offset = Math.max(parseInt(c.query.offset, 10) || 0, 0);
+    const [{ total }] = await db.select({ total: sql`count(*)::int` }).from(projects).where(and(...conds));
+    const rows = await db.select().from(projects).where(and(...conds)).orderBy(order === "asc" ? asc(col) : desc(col), desc(projects.id)).limit(limit).offset(offset);
     const cm = await counts(rows.map((p) => p.id));
-    return { projects: rows.map((p) => ({ ...slim(p), counts: cm[p.id] })) };
+    return { projects: rows.map((p) => ({ ...slim(p), counts: cm[p.id] })), total, limit, offset };
   }),
   r("POST", "/projects", async (c) => {
     const b = parse({ name: v.str({ min: 1, max: 120 }), description: v.str({ max: 2000, optional: true }), repoUrl: v.url({ optional: true }), siteUrl: v.url({ optional: true }) }, await c.json());

@@ -17,7 +17,7 @@ export const sessions = pgTable("sessions", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: created(),
-});
+}, (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expires_idx").on(t.expiresAt)]);
 
 export const projects = pgTable("projects", {
   id: id(),
@@ -69,7 +69,7 @@ export const scripts = pgTable("scripts", {
   generator: text("generator").notNull().default("heuristic"),
   createdAt: created(),
   updatedAt: updated(),
-});
+}, (t) => [index("scripts_project_idx").on(t.projectId)]);
 
 export const voiceovers = pgTable("voiceovers", {
   id: id(),
@@ -89,7 +89,7 @@ export const voiceovers = pgTable("voiceovers", {
   error: text("error"),
   active: boolean("active").notNull().default(true),
   createdAt: created(),
-}, (t) => [index("voiceovers_script_idx").on(t.scriptId)]);
+}, (t) => [index("voiceovers_script_idx").on(t.scriptId), index("voiceovers_project_idx").on(t.projectId)]);
 
 export const drafts = pgTable("drafts", {
   id: id(),
@@ -103,7 +103,7 @@ export const drafts = pgTable("drafts", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
-});
+}, (t) => [index("drafts_project_idx").on(t.projectId)]);
 
 export const versions = pgTable("versions", {
   id: id(),
@@ -119,7 +119,7 @@ export const versions = pgTable("versions", {
   status: text("status").notNull().default("draft"), // draft | approved
   createdAt: created(),
   updatedAt: updated(),
-});
+}, (t) => [index("versions_draft_idx").on(t.draftId), index("versions_project_idx").on(t.projectId)]);
 
 export const walkthroughs = pgTable("walkthroughs", {
   id: id(),
@@ -136,7 +136,7 @@ export const walkthroughs = pgTable("walkthroughs", {
   error: text("error"),
   createdAt: created(),
   updatedAt: updated(),
-});
+}, (t) => [index("walkthroughs_project_idx").on(t.projectId)]);
 
 export const jobs = pgTable("jobs", {
   id: id(),
@@ -149,7 +149,7 @@ export const jobs = pgTable("jobs", {
   params: jsonb("params").notNull().default({}),
   log: text("log").notNull().default(""),
   error: text("error"),
-  resultAssetId: uuid("result_asset_id"),
+  resultAssetId: uuid("result_asset_id").references(() => assets.id, { onDelete: "set null" }),
   createdAt: created(),
   startedAt: timestamp("started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -158,8 +158,8 @@ export const jobs = pgTable("jobs", {
 export const activity = pgTable("activity", {
   id: id(),
   projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   type: text("type").notNull(),
   message: text("message").notNull(),
   createdAt: created(),
-});
+}, (t) => [index("activity_project_idx").on(t.projectId, t.createdAt)]);

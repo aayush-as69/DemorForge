@@ -10,6 +10,37 @@ import { ensureLocal, removeKey } from "../services/storage_service.js";
 import { UPLOAD_KINDS } from "../services/media_service.js";
 import { publicAsset, logActivity } from "./util.js";
 
+/** Concurrent-upload gate: bounds how many request bodies are buffered at once. */
+let activeUploads = 0;
+function acquireUploadSlot() {
+  if (activeUploads >= config.maxConcurrentUploads) throw new ApiError(429, "Too many uploads in progress. Try again shortly.", "busy");
+  activeUploads++; let done = false;
+  return () => { if (!done) { done = true; activeUploads--; } };
+}
+
+/** Parses multipart/form-data from a byte-counted copy of the request body; aborts as soon as `cap` bytes are exceeded. */
+export async function parseLimitedForm(req, cap, tooLarge) {
+  if (!req.body) throw new ApiError(400, "Expected multipart/form-data", "invalid_form");
+  let seen = 0; const reader = req.body.getReader();
+  const limited = new ReadableStream({
+    async pull(ctrl) {
+      const { done, value } = await reader.read();
+      if (done) return ctrl.close();
+      seen += value.byteLength;
+      if (seen > cap) { reader.cancel().catch(() => {}); return ctrl.error(tooLarge()); }
+      ctrl.enqueue(value);
+    },
+    cancel(reason) { return reader.cancel(reason); },
+  });
+  try {
+    return await new Request("http://upload.local/", { method: "POST", headers: { "content-type": req.headers.get("content-type") }, body: limited, duplex: "half" }).formData();
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    if (seen > cap) throw tooLarge();
+    throw new ApiError(400, "Expected multipart/form-data", "invalid_form");
+  }
+}
+
 const LIMIT = { image: 25 * 1024 * 1024, audio: 150 * 1024 * 1024 };
 
 export const assetRoutes = [
@@ -22,9 +53,17 @@ export const assetRoutes = [
   }),
   r("POST", "/projects/:id/assets", async (c) => {
     const p = await ownedProject(c.user, c.params.id);
+    const cap = config.maxUploadBytes + 1_000_000; // file limit + multipart overhead
+    const tooLarge = () => new ApiError(413, `Upload exceeds the ${Math.round(config.maxUploadBytes / 1048576)} MB limit`, "too_large");
     const len = Number(c.req.headers.get("content-length") || 0);
-    if (len > config.maxUploadBytes + 1_000_000) throw new ApiError(413, `Upload exceeds the ${Math.round(config.maxUploadBytes / 1048576)} MB limit`, "too_large");
-    let form; try { form = await c.req.formData(); } catch { throw new ApiError(400, "Expected multipart/form-data", "invalid_form"); }
+    if (len > cap) throw tooLarge(); // rejected before a single body byte is read
+    if (!/^multipart\/form-data/i.test(c.req.headers.get("content-type") || "")) throw new ApiError(400, "Expected multipart/form-data", "invalid_form");
+    const release = acquireUploadSlot();
+    let form;
+    try {
+      // The Content-Length header can be absent or wrong (chunked uploads), so the real byte count is enforced while reading.
+      form = await parseLimitedForm(c.req, cap, tooLarge);
+    } finally { release(); }
     const file = form.get("file"); const kind = String(form.get("kind") || "");
     if (!file || typeof file === "string") throw new ApiError(422, "A file is required", "validation_error");
     const family = UPLOAD_KINDS[kind]; if (!family) throw new ApiError(422, `kind must be one of: ${Object.keys(UPLOAD_KINDS).join(", ")}`, "validation_error");

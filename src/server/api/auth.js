@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, users } from "../../db/index.js";
 import { r, ApiError } from "../lib/http.js";
 import { v, parse } from "../lib/validate.js";
+import { rateLimit } from "../lib/ratelimit.js";
 import { hashPassword, verifyPassword, createSession, cookieString, clearCookie, destroySession } from "../lib/auth.js";
 
 const creds = { email: v.str({ max: 200, pattern: /^[^@\s]+@[^@\s]+\.[^@\s]+$/ }), password: v.str({ min: 8, max: 200, trim: false }) };
@@ -19,6 +20,7 @@ export const authRoutes = [
   }, { public: true, limit: ["register", 8, 60_000] }),
   r("POST", "/auth/login", async (c) => {
     const b = parse(creds, await c.json());
+    rateLimit(`login-acct:${b.email.toLowerCase()}`, 10, 15 * 60_000); // per-account throttle, independent of (spoofable) client IP
     const [u] = await db.select().from(users).where(eq(users.email, b.email.toLowerCase())).limit(1);
     const ok = u ? await verifyPassword(b.password, u.passwordHash) : (await verifyPassword(b.password, "scrypt$00$00"), false);
     if (!ok) throw new ApiError(401, "Invalid email or password", "invalid_credentials");
