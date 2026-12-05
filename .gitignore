@@ -3,3 +3,6 @@
 /storage
 /tmp-work
 .env
+/node_modules
+/.next
+*.tsbuildinfo
