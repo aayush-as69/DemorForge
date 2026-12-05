@@ -1,92 +1,165 @@
-# DemoForge — AI-powered project demo video studio
+<div align="center">
 
-DemoForge turns GitHub repositories, deployed websites and uploaded media into polished product demo videos:
-**import → analyze → script → voiceover (Gnani.ai) → capture footage → direct → edit → export for YouTube / LinkedIn / Reels**.
+# 🎬 DemoForge
 
-> ### Stack note (read this first)
-> The brief asked for React + Vite + FastAPI + SQLAlchemy/Alembic. This project is built for a platform that runs
-> **Next.js (App Router) + PostgreSQL via Drizzle ORM**, so the same architecture is implemented in **JavaScript/JSX only (no TypeScript)**:
->
-> | Brief | Implemented as |
-> |---|---|
-> | React + Vite frontend | React 19 + Next.js App Router, JSX, Tailwind CSS v4 utility classes with design tokens in `globals.css` (lucide icons) |
-> | FastAPI REST backend | Next.js route handler with a small router (`src/server/lib/http.js`), validation (`validate.js`) and auth |
-> | SQLAlchemy + Alembic | Drizzle ORM + drizzle-kit migrations (`drizzle/`) |
-> | Python services (`github_service.py` …) | Same modules, same names, in `src/server/services/*.js` |
-> | Background processing | In-process job runner with DB-persisted state (`src/server/lib/jobs.js`) |
-> | MoviePy | Not needed — all rendering is done directly with FFmpeg |
->
-> Everything else (FFmpeg, Playwright, Gnani.ai TTS, GitHub API, Web Audio / MediaRecorder) is used as specified.
+**Turn a GitHub repo, a live site, or a screen recording into a polished product demo video — with AI.**
 
-## What is real, what is labelled
+`import → analyze → script → voiceover → capture → direct → edit → export`
 
-* **Gnani.ai TTS** uses the documented REST API (`POST https://api.vachana.ai/api/v1/tts/inference`, header `X-API-Key-ID`, models `timbre-v3.0` / `timbre-v2.5`, the official voice catalogue, speed ranges 0.8–1.2 / 0.85–1.15, 2048-char chunking, 429 back-off). Without `GNANI_API_KEY` a **MOCK** provider (tone blips timed to the text) is used and is labelled MOCK in the UI, history, timeline and export metadata. It is never presented as Gnani output. If a key is set and Gnani returns an error, the error is shown — it never silently falls back to mock. *The live Gnani endpoint was tested only with mocked HTTP responses (no key was available).*
-* **LLM**: any OpenAI-compatible API or Anthropic (`LLM_PROVIDER`). Without a key, deterministic evidence-only generators are used and results are labelled `heuristic`. Features without evidence (a source file or captured page) are dropped from analyses.
-* **Subtitles** are *aligned* (narration text spread across the measured voiceover duration), not ASR-transcribed; timings are editable.
-* **Rendering** is real FFmpeg (H.264 + AAC MP4). Job progress comes from FFmpeg's `-progress` output; a job is only "completed" after the output file has been probed and verified. Transitions are `cut` and `fade` (dip to/from the background colour). Highlight styles are `outline` and `spotlight` (dimming). Blur-behind-focus and animated overlay images are **not** implemented.
-* **Browser agent** uses Playwright/Chromium. It was tested end-to-end against a local test site (inspect, plan, login with test account, record, broken-link detection).
+![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?logo=tailwindcss&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-14+-4169E1?logo=postgresql&logoColor=white)
+![Drizzle](https://img.shields.io/badge/Drizzle-ORM-C5F74F?logo=drizzle&logoColor=black)
+![FFmpeg](https://img.shields.io/badge/FFmpeg-rendering-007808?logo=ffmpeg&logoColor=white)
+![Playwright](https://img.shields.io/badge/Playwright-browser_agent-2EAD33?logo=playwright&logoColor=white)
+![Node](https://img.shields.io/badge/Node-22+-5FA04E?logo=nodedotjs&logoColor=white)
 
-## Features
+[Quick start](#-quick-start) · [Features](#-features) · [Configuration](#-configuration) · [Architecture](#-architecture) · [API](docs/API.md) · [Deployment](#-deployment)
 
-Dashboard · Projects (search/filter/sort) · GitHub / live-site / manual import · AI Analyzer (editable, evidence-backed) · Script Studio (6 formats, tones, reorder/add/delete/regenerate, approval gate) · Voice Studio (Gnani voices/languages/speed, preview, per-scene generation, history, download) · Website Walkthrough (AI plan → approval → Playwright recording, credentials consent, SSRF/domain restrictions, safety blocklist) · Story Director (editable direction plan using only verified, captured UI elements) · Recordings (getDisplayMedia + MediaRecorder, mic + Web Audio level meter, pause/resume, screenshots, upload by scene) · Assets · Subtitle Studio (+SRT) · Timeline Video Editor (drag-reorder, resize, split, trim, mute/volume, undo/redo, 7 tracks, live preview) · Templates (6) · Multi-platform adaptation & Export Center (YouTube, LinkedIn, Reels, Shorts, Square, Custom) · Settings/integration status.
+</div>
 
-## Install & run
+---
 
-Requirements: Node 22+, PostgreSQL 14+. FFmpeg/FFprobe are installed via npm (`ffmpeg-static`, `@ffprobe-installer/ffprobe`).
+## ✨ Features
+
+| Stage | What you get |
+|---|---|
+| **Import** | GitHub repository, live website, or manual project — all with evidence extraction. Repository code is never executed. |
+| **AI Analyzer** | Editable, evidence-backed project analysis. Features without evidence are dropped, not invented. |
+| **Script Studio** | 6 formats and multiple tones; reorder, add, delete and regenerate scenes; approval gate before voiceover. |
+| **Voice Studio** | [Gnani.ai](https://docs.gnani.ai/api/TTS/tts-inference) TTS — models, voices, languages, speed, preview, per-scene generation, take history. |
+| **Website Walkthrough** | AI plan → your approval → Playwright records the real site. Approved domains only, SSRF-safe, credentials encrypted and deleted after the run. |
+| **Story Director** | Editable direction plan using only UI elements that were actually captured. |
+| **Recordings & Assets** | In-browser screen recorder (mic, level meter, pause/resume, screenshots) plus uploads assignable to scenes. |
+| **Subtitles** | Aligned captions with editable timings and SRT export. |
+| **Video Editor** | 7-track timeline: drag, resize, split, trim, mute/volume, undo/redo, live preview. |
+| **Templates** | 6 visual templates with live preview. |
+| **Export Center** | One master adapted for YouTube, LinkedIn, Reels, Shorts, Square or a custom ratio; real FFmpeg H.264 + AAC MP4 with live progress. |
+
+## 🚀 Quick start
+
+**Requirements:** Node.js 22+, PostgreSQL 14+. FFmpeg and FFprobe ship via npm — nothing else to install.
 
 ```bash
+git clone https://github.com/aayush-as69/demorforge.git
+cd demorforge
+
 npm install
-npx playwright install chromium          # browser agent
-# Linux only, if Chromium fails to start:  npx playwright install-deps chromium
-cp .env.example .env                      # then edit
-npx drizzle-kit push                      # or apply SQL from ./drizzle
-npm run dev                               # http://localhost:3000
+npx playwright install chromium     # browser agent (Linux: add `npx playwright install-deps chromium`)
+
+cp .env.example .env                # set DATABASE_URL and APP_SECRET at minimum
+createdb app_db                     # or: psql -U postgres -c "CREATE DATABASE app_db;"
+npm run db:push                     # create tables
+
+npm run dev                         # http://localhost:3000
 ```
 
-### Windows PowerShell
+Register an account on the login page and create your first project. With no API keys configured the app still works end to end, using clearly labelled fallbacks (see [Honest by design](#-honest-by-design)).
+
+<details>
+<summary><b>Windows PowerShell</b></summary>
 
 ```powershell
 npm install
 npx playwright install chromium
 Copy-Item .env.example .env
-# create the database (psql must be on PATH)
 psql -U postgres -c "CREATE DATABASE app_db;"
-npx drizzle-kit push
+npm run db:push
 npm run dev
-# production
-npm run build; npm run start
+```
+</details>
+
+## ⚙️ Configuration
+
+Copy `.env.example` to `.env`. Secrets are only ever read server-side.
+
+| Variable | Required | Purpose |
+|---|:-:|---|
+| `DATABASE_URL` | ✅ | PostgreSQL connection string (also used by `db:push`). |
+| `APP_SECRET` | ✅ in prod | Encrypts temporary walkthrough credentials (AES-256-GCM). Use a long random string. |
+| `LLM_PROVIDER` / `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | – | `openai` (any OpenAI-compatible API) or `anthropic`. Without a key, deterministic evidence-only generators run and results are labelled `heuristic`. |
+| `GNANI_API_KEY` / `GNANI_BASE_URL` / `GNANI_MODEL` | – | Real Gnani.ai voices. Without a key a labelled **MOCK** voice is used. |
+| `GITHUB_TOKEN` | – | Higher rate limits and private repos. |
+| `STORAGE_DRIVER` | – | `local` (default, `./storage`) or `s3`. |
+| `STORAGE_DIR`, `S3_*` | – | Local path, or bucket / region / endpoint / keys for S3-compatible storage (MinIO, R2, Spaces). |
+| `MAX_UPLOAD_MB`, `MAX_CONCURRENT_RENDERS`, `MAX_VIDEO_SECONDS` | – | Resource limits (500 / 1 / 900 by default). |
+| `ALLOW_PRIVATE_TARGETS` | – | **Keep `false` in production** — disables SSRF protection when true. |
+
+## 🧰 Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` / `npm start` | Production build / serve |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` over JS/JSX |
+| `npm run db:push` | Apply the Drizzle schema to `DATABASE_URL` |
+| `npm test` | Run the full test suite (see below) |
+
+Generate SQL migrations with `npx drizzle-kit generate` (output in `drizzle/`).
+
+## 🏗 Architecture
+
+```
+src/
+├─ app/            Next.js App Router pages (one route per studio) + /api catch-all route
+├─ components/     Design system (studio-ui, ui), app shell, import dialog
+├─ server/
+│  ├─ api/          REST handlers (auth, projects, scripts, voice, drafts, exports, …)
+│  ├─ services/     github, analysis, script, voice, browser agent, render, subtitles, …
+│  └─ lib/          router, validation, auth, rate limiting, SSRF guard, job runner, storage
+└─ db/             Drizzle schema
+tests/             node:test suites (API, content, core, render)
+docs/API.md        REST reference
 ```
 
-### Database
+- **Stack:** React 19 + Next.js (App Router, JavaScript/JSX), Tailwind CSS v4 with design tokens in `globals.css`, lucide icons, PostgreSQL via Drizzle ORM.
+- **API:** a small router and validation layer behind `src/app/api/[...path]/route.js`. Long operations return a **job** — poll `GET /api/jobs/:id`.
+- **Jobs:** an in-process runner with DB-persisted state. Jobs interrupted by a restart are marked failed and can be retried.
+- **Rendering:** FFmpeg driven directly with argument arrays. Progress comes from `-progress`; a job only completes after the output file is probed and verified.
 
-`DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db`. Schema: `src/db/schema.js`. Migrations: `npx drizzle-kit generate` (creates SQL in `drizzle/`), `npx drizzle-kit push` to apply directly.
+## 🔍 Honest by design
 
-### Environment
+DemoForge labels anything that isn't the real thing:
 
-See `.env.example` — `APP_SECRET` (encrypts temporary walkthrough credentials), `LLM_*`, `GITHUB_TOKEN`, `GNANI_API_KEY`, `STORAGE_*`/`S3_*`, limits. Secrets are only read server-side.
+- **Voice:** without `GNANI_API_KEY` the MOCK provider (tone blips timed to the text) is used and labelled in the UI, history, timeline and export metadata. If a key is set and Gnani errors, the error is shown — it never silently falls back to mock.
+- **AI text:** without an LLM key, results are labelled `heuristic` and only use evidence found in the source.
+- **Subtitles** are *aligned* to the measured voiceover duration, not ASR-transcribed.
+- **Rendering:** transitions are `cut` and `fade`; highlights are `outline` and `spotlight`. Blur-behind-focus and animated overlay images are not implemented.
 
-## Tests
+## 🔒 Security
+
+Scrypt password hashing · HttpOnly SameSite=Lax sessions · Origin checks on mutating requests · ownership checks on every project-scoped resource · layered rate limiting · magic-byte upload validation, size limits, no SVG uploads · `nosniff` + sandbox CSP on served files · storage-key traversal protection · FFmpeg never invoked through a shell · render limits · SSRF protection (public IPs only, re-validated on every redirect and browser request) · browser agent restricted to approved domains with isolated contexts, blocked downloads, no payments or destructive actions, CAPTCHA stop · repository, site and LLM content treated as untrusted data.
+
+## 🧪 Testing
 
 ```bash
-npm test      # node:test — requires DATABASE_URL (loaded from .env), FFmpeg and Playwright Chromium
+npm test    # needs DATABASE_URL in .env, a migrated database, and Playwright Chromium
 ```
 
-Covers: authentication, permission checks, SSRF/security helpers, GitHub import (mocked GitHub API), project analysis (no fabricated features), script generation, Gnani.ai integration (mocked HTTP), audio storage, upload validation & screen-recording upload, browser automation + website walkthrough recording (real Chromium against a local site), story direction, subtitles, platform adaptation, real FFmpeg rendering, cancellation, export download.
+Covers authentication and permissions, SSRF helpers, GitHub import (mocked API), analysis (no fabricated features), script generation, Gnani integration (mocked HTTP), uploads, browser automation against a local test site, story direction, subtitles, platform adaptation, real FFmpeg rendering, cancellation and export download.
 
-## Security model
+> The live Gnani endpoint and the S3 storage driver have only been tested against mocks / not against live services.
 
-Scrypt password hashing, HttpOnly SameSite=Lax session cookies, Origin check on mutating requests, ownership checks on every project-scoped resource, rate limiting (global, per-route, auth), magic-byte upload validation + size limits, no SVG uploads, `nosniff` + `sandbox` CSP on served files, storage-key traversal protection, FFmpeg invoked with argument arrays only (no shell) and clamped/validated values, render limits (scenes, duration, resolution, concurrency), SSRF protection (DNS-resolved public IPs only, re-validated on each redirect and every browser request), browser agent: approved-domain navigation only, isolated non-persistent contexts, popups closed, downloads blocked, no purchases/payments/destructive clicks or form submission (except an explicitly approved login), CAPTCHA detection stops the run, credentials AES-256-GCM encrypted and deleted after the run, repository code is never executed, repo/site/LLM content is treated as untrusted data (delimited in prompts; plans validated against what was actually discovered).
+## 🚢 Deployment
 
-## Storage
+1. `npm run build && npm start` behind HTTPS.
+2. Set a strong `APP_SECRET` and keep `ALLOW_PRIVATE_TARGETS=false`.
+3. Persist PostgreSQL and `STORAGE_DIR` (or use S3).
+4. Run a **single instance** — the job runner is in-process. To scale horizontally, move `src/server/lib/jobs.js` to a queue worker.
+5. On Linux install Chromium's system libraries: `npx playwright install-deps chromium`.
+6. Allow long requests at the proxy (analysis and voiceover can take 30–120 s) and forward `x-forwarded-host` / `x-forwarded-proto`.
 
-`STORAGE_DRIVER=local` (default, `./storage`) or `s3` (any S3-compatible endpoint). With S3, files are processed on local disk and mirrored to the bucket; missing local files are restored on demand. *The S3 driver has not been exercised against a live bucket.*
+Health check: `GET /api/health`.
 
-## Deployment
+## 📚 Documentation
 
-* Run `npm run build && npm run start` behind HTTPS; set `APP_SECRET`, keep `ALLOW_PRIVATE_TARGETS=false`.
-* Persist `STORAGE_DIR` (or use S3) and PostgreSQL.
-* The job runner is in-process: run a single instance (jobs interrupted by a restart are marked failed and can be retried). For horizontal scaling move `jobs.js` to a queue worker.
-* Chromium needs its system libraries on Linux (`npx playwright install-deps chromium`).
-* Reverse proxies must allow long requests (inspection and voiceover calls can take 30–120 s) and pass `x-forwarded-host`/`x-forwarded-proto`.
+- [REST API reference](docs/API.md)
+- [Environment template](.env.example)
 
-API documentation: [docs/API.md](docs/API.md).
+## 🤝 Contributing
+
+1. Fork and create a feature branch.
+2. Make your change; keep `npm run lint`, `npm run typecheck` and `npm test` green.
+3. Open a pull request describing what changed and why.
