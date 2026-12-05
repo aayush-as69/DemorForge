@@ -14,6 +14,7 @@
 ![FFmpeg](https://img.shields.io/badge/FFmpeg-rendering-007808?logo=ffmpeg&logoColor=white)
 ![Playwright](https://img.shields.io/badge/Playwright-browser_agent-2EAD33?logo=playwright&logoColor=white)
 ![Node](https://img.shields.io/badge/Node-22+-5FA04E?logo=nodedotjs&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
 [Overview](#overview) · [Quick start](#quick-start) · [Features](#features) · [Configuration](#configuration) · [Architecture](#architecture) · [API](docs/API.md) · [Deployment](#deployment) · [Troubleshooting](#troubleshooting)
 
@@ -222,3 +223,7 @@ Health check: `GET /api/health`.
 1. Fork and create a feature branch.
 2. Make your change; keep `npm run lint`, `npm run typecheck` and `npm test` green.
 3. Open a pull request describing what changed and why.
+
+## License
+
+Released under the [MIT License](LICENSE).
