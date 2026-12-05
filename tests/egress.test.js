@@ -19,7 +19,7 @@ test("egress proxy: private targets are refused for CONNECT and plain HTTP", asy
       r.end();
     });
     assert.equal(status, 403);
-    assert.ok(p.stats.blocked >= 5, String(p.stats.blocked));
+    assert.equal(p.stats.blocked, 6);
   } finally { if (prev === undefined) delete process.env.ALLOW_PRIVATE_TARGETS; else process.env.ALLOW_PRIVATE_TARGETS = prev; await p.close(); }
 });
 

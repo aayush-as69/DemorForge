@@ -23,14 +23,20 @@ export async function startEgressProxy() {
     if (u.protocol !== "http:") { res.writeHead(400).end(); return; }
     const headers = {};
     for (const [k, v] of Object.entries(req.headers)) if (!HOP_BY_HOP.has(k)) headers[k] = v;
-    const up = http.request({ host: u.hostname.replace(/^\[|\]$/g, ""), port: u.port || 80, method: req.method, path: u.pathname + u.search, headers, lookup: guardedLookup }, (r) => {
-      res.writeHead(r.statusCode, r.headers); r.pipe(res);
+    const host = u.hostname.replace(/^\[|\]$/g, "");
+    // Resolve + validate explicitly: Node skips the `lookup` option for IP-literal hosts, so relying on it would let
+    // http://169.254.169.254/ through. Connect to the validated address and keep the original Host header.
+    guardedLookup(host, {}, (err, address, family) => {
+      if (err) {
+        if (err.code === "ssrf_blocked") { stats.blocked++; log.warn("egress_blocked", { host }); }
+        res.writeHead(err.code === "ssrf_blocked" ? 403 : 502).end(); return;
+      }
+      const up = http.request({ host: address, family, port: u.port || 80, method: req.method, path: u.pathname + u.search, headers }, (r) => {
+        res.writeHead(r.statusCode, r.headers); r.pipe(res);
+      });
+      up.on("error", () => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy(); });
+      req.pipe(up);
     });
-    up.on("error", (e) => {
-      if (e.code === "ssrf_blocked") { stats.blocked++; log.warn("egress_blocked", { host: u.hostname }); }
-      if (!res.headersSent) res.writeHead(e.code === "ssrf_blocked" ? 403 : 502).end(); else res.destroy();
-    });
-    req.pipe(up);
   });
   server.on("connection", (s) => { sockets.add(s); s.on("close", () => sockets.delete(s)); });
   server.on("connect", (req, client, head) => {
