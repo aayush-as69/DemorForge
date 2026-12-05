@@ -7,6 +7,7 @@ import path from "node:path";
 import { assertPublicUrl, hostAllowed, isPrivateIp } from "../lib/ssrf.js";
 import { config } from "../lib/config.js";
 import { log } from "../lib/logger.js";
+import { startEgressProxy } from "../lib/egress_proxy.js";
 
 export const DANGER = /\b(buy|purchase|pay(ment)?|checkout|check-out|place order|order now|subscribe|unsubscribe|delete|remove|cancel|deactivate|close account|donate|transfer|withdraw|send money|publish|log ?out|sign ?out|reset|erase|confirm|submit order|upgrade|billing)\b/i;
 export const DANGER_HREF = /(logout|signout|sign-out|log-out|delete|remove|checkout|payment|billing|purchase|unsubscribe|cart\/add|\/buy)/i;
@@ -22,9 +23,19 @@ export async function playwrightStatus() {
     return { available: !!exe && fs.existsSync(exe), executable: exe ? path.basename(path.dirname(exe)) : null, hint: "Run `npx playwright install chromium` to install the browser." };
   } catch (e) { return { available: false, error: e.message, hint: "Run `npm install` then `npx playwright install chromium`." }; }
 }
+/** Launches Chromium forced through a local filtering proxy (DNS-rebinding defence): the proxy resolves every name with
+ *  guardedLookup and connects to the validated address, so the browser never gets to pick its own destination IP. */
 export async function openBrowser() {
   const c = await chromium();
-  return c.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"] });
+  const proxy = await startEgressProxy();
+  let browser;
+  try {
+    browser = await c.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"], proxy: { server: `http://127.0.0.1:${proxy.port}`, bypass: "<-loopback>" } });
+  } catch (e) { await proxy.close(); throw e; }
+  const close = browser.close.bind(browser);
+  browser.close = async () => { try { await close(); } finally { await proxy.close(); } };
+  browser.egressProxy = proxy;
+  return browser;
 }
 
 /** Validates the target on EVERY call. No caching: a cached "this host is public" verdict would let a DNS answer change (rebinding) bypass the check. */

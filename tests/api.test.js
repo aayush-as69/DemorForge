@@ -37,7 +37,7 @@ before(async () => {
     assert.equal(res.status, 200); users[n] = { cookie: res.headers.get("set-cookie").split(";")[0], ...(await res.json()).user };
   }
 });
-after(() => server?.close());
+after(async () => { server?.close(); (await import("../src/server/lib/jobs.js")).stopWorker(); }); // the poller would otherwise keep the DB pool (and the process) alive
 
 test("authentication: protected routes, login/logout, bad credentials", async () => {
   assert.equal((await call(null, "GET", "/projects")).status, 401);

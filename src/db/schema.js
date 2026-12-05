@@ -150,10 +150,13 @@ export const jobs = pgTable("jobs", {
   log: text("log").notNull().default(""),
   error: text("error"),
   resultAssetId: uuid("result_asset_id").references(() => assets.id, { onDelete: "set null" }),
+  workerId: text("worker_id"), // instance currently running the job
+  heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }), // refreshed by the worker; a stale heartbeat means the worker died
+  cancelRequested: boolean("cancel_requested").notNull().default(false),
   createdAt: created(),
   startedAt: timestamp("started_at", { withTimezone: true }),
   finishedAt: timestamp("finished_at", { withTimezone: true }),
-}, (t) => [index("jobs_user_idx").on(t.userId)]);
+}, (t) => [index("jobs_user_idx").on(t.userId), index("jobs_claim_idx").on(t.status, t.type, t.createdAt)]);
 
 export const activity = pgTable("activity", {
   id: id(),

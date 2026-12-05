@@ -15,6 +15,13 @@
       "when": 1796458193468,
       "tag": "0001_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796474582649,
+      "tag": "0002_durable_jobs",
+      "breakpoints": true
     }
   ]
 }
