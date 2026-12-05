@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #101113;
+  --color-rail: #111214;
+  --color-panel: #17181b;
+  --color-panel2: #212329;
+  --color-panel3: #292b31;
+  --color-line: #282a30;
+  --color-line2: #32343a;
+  --color-ink: #f0f0f3;
+  --color-mute: #92949e;
+  --color-dim: #666a75;
+  --color-accent: #a99aff;
+  --color-accent2: #b9adff;
+  --color-accent-ink: #15121e;
+  --color-violet-soft: #292438;
+  --color-violet-line: #39324f;
+  --color-ok: #9de2aa;
+  --color-warn: #e9bf79;
+  --color-bad: #ff7f88;
+}
+
+:root { color-scheme: dark; }
+html, body { background: var(--color-bg); color: var(--color-ink); min-height: 100%; }
+body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+::selection { background: rgba(169, 152, 255, .3); }
+* { scrollbar-width: thin; scrollbar-color: #2e3037 transparent; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+input, select, textarea { color-scheme: dark; }
+input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: #aa9aff; }
+h1, h2, h3 { letter-spacing: -.02em; }
+
+@keyframes shimmer { 0% { background-position: -200px 0 } 100% { background-position: 200px 0 } }
+.skeleton { background: linear-gradient(90deg, #17181b 0, #212329 50%, #17181b 100%); background-size: 400px 100%; animation: shimmer 1.4s infinite linear; border-radius: 11px; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: translateY(0) } }
+.toast-in { animation: toast-in .18s ease-out; }
+
+/* Signature surfaces from the original design */
+.brand-mark { background: linear-gradient(145deg, #b2a2ff, #7863e8); box-shadow: 0 5px 22px #8270e729; }
+.hero-card { background: linear-gradient(150deg, #201d2a, #18191c 62%); border: 1px solid #393447; position: relative; overflow: hidden; }
+.hero-card::after { content: ""; position: absolute; width: 170px; height: 170px; right: -70px; top: -95px; border-radius: 50%; border: 1px solid #7567ae24; box-shadow: 0 0 0 22px #7567ae0d, 0 0 0 46px #7567ae09; pointer-events: none; }
+.login-bg { background: radial-gradient(ellipse at 50% 35%, #242034 0, #131417 50%, #101113 100%); }
+.nav-active::before { content: ""; position: absolute; left: -8px; top: 50%; height: 19px; width: 2px; transform: translateY(-50%); background: #a99aff; border-radius: 2px; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
