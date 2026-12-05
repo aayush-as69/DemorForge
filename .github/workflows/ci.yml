@@ -53,6 +53,8 @@ jobs:
   # Fails the build if a production server would start with an unsafe configuration.
   config-guard:
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app_db # build only needs the variable to exist; no connection is made
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,6 +64,6 @@ jobs:
       - name: Production start must refuse a missing APP_SECRET
         run: |
           set +e
-          NODE_ENV=production DATABASE_URL=postgresql://x/y APP_SECRET= timeout 60 npx next start -p 3099
+          NODE_ENV=production APP_SECRET= timeout 60 npx next start -p 3099
           code=$?
           test "$code" -eq 1
