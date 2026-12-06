@@ -16,6 +16,8 @@ export default function Settings() {
         <Card className="mb-4"><CardHead title="Integrations" />
           <Row label="LLM provider" ok={s.llm.configured} warn>{s.llm.configured ? `${s.llm.provider} · ${s.llm.model}` : "No LLM_API_KEY — analysis, scripts, direction and adaptation use deterministic evidence-only generators and are labelled “heuristic”."}</Row>
           <Row label="Gnani.ai Text-to-Speech" ok={s.gnani.configured} warn>{s.gnani.configured ? `Live API · ${s.gnani.baseUrl} · default model ${s.gnani.model}` : "GNANI_API_KEY not set — the clearly-labelled MOCK voice provider is used. Mock audio is not Gnani.ai output."}</Row>
+          <Row label="ElevenLabs Text-to-Speech" ok={s.elevenlabs?.configured} warn>{s.elevenlabs?.configured ? `Live API · ${s.elevenlabs.baseUrl} · default model ${s.elevenlabs.model}` : "ELEVENLABS_API_KEY not set — ElevenLabs is unavailable in Voice Studio."}</Row>
+          <Row label="Default voice provider" ok={s.voice?.defaultProvider !== "mock"} warn>{s.voice?.defaultProvider === "mock" ? "None configured — the labelled MOCK voice is used." : `${s.voice?.defaultProvider === "elevenlabs" ? "ElevenLabs" : "Gnani.ai"} (change with VOICE_PROVIDER; you can still pick either per generation in Voice Studio)`}</Row>
           <Row label="GitHub API" ok={s.github.tokenConfigured} warn>{s.github.tokenConfigured ? "Token configured (private repos and higher rate limits)." : "No GITHUB_TOKEN — public repositories only, 60 requests/hour."}</Row>
           <Row label="FFmpeg" ok={s.ffmpeg.available}>{s.ffmpeg.version || "FFmpeg could not be executed."}</Row>
           <Row label="Playwright browser agent" ok={s.playwright.available}>{s.playwright.available ? "Chromium installed." : s.playwright.hint}</Row>

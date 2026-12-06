@@ -42,6 +42,11 @@ export const config = {
   get gnani() {
     return { apiKey: env("GNANI_API_KEY"), baseUrl: env("GNANI_BASE_URL", "https://api.vachana.ai").replace(/\/$/, ""), model: env("GNANI_MODEL", "timbre-v3.0") };
   },
+  get elevenlabs() {
+    return { apiKey: env("ELEVENLABS_API_KEY"), baseUrl: env("ELEVENLABS_BASE_URL", "https://api.elevenlabs.io").replace(/\/$/, ""), model: env("ELEVENLABS_MODEL", "eleven_multilingual_v2") };
+  },
+  /** Which provider is used when a request does not name one: gnani | elevenlabs | auto (first one with a key, else mock). */
+  get voiceProvider() { const v = env("VOICE_PROVIDER", "auto").toLowerCase(); return ["gnani", "elevenlabs", "auto"].includes(v) ? v : "auto"; },
   get storage() {
     return {
       driver: env("STORAGE_DRIVER", "local"),

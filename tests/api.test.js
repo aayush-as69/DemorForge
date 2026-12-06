@@ -210,3 +210,16 @@ test("auth: spoofed X-Forwarded-For cannot bypass the per-account login throttle
   }
   assert.equal(last, 429);
 });
+
+test("voice providers: catalog lists both; an unconfigured provider is refused, never silently mocked", async () => {
+  const cat = (await call("a", "GET", "/voice/catalog")).json;
+  assert.deepEqual(cat.providers.map((p) => p.id), ["gnani", "elevenlabs"]);
+  const eleven = cat.providers.find((p) => p.id === "elevenlabs");
+  assert.equal(eleven.configured, false); assert.ok(eleven.models.length >= 3 && eleven.models[0].voices.length >= 1);
+  assert.ok(cat.models.length && cat.languages.length); // original top-level shape is kept
+  const refused = await call("a", "POST", "/voice/preview", { text: "Hello", voice: "21m00Tcm4TlvDq8ikWAM", provider: "elevenlabs" });
+  assert.equal(refused.status, 400); assert.equal(refused.json.code, "elevenlabs_not_configured");
+  assert.equal((await call("a", "POST", "/voice/preview", { text: "Hello", voice: "x", provider: "nope" })).status, 422);
+  const mock = await call("a", "POST", "/voice/preview", { text: "Hello", voice: "Shivani" }); // no provider, no keys → labelled mock
+  assert.equal(mock.status, 200);
+});

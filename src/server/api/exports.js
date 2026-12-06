@@ -7,7 +7,7 @@ import { ownedDraft, ownedVersion, ownedJob } from "../lib/access.js";
 import { enqueueJob, registerJobHandler, cancelJob, retryJob } from "../lib/jobs.js";
 import { renderTimeline, RESOLUTIONS } from "../services/video_renderer.js";
 import { workDir, newKey, prepareKeyPath, registerFile } from "../services/storage_service.js";
-import { synthesize, gnaniConfigured } from "../services/gnani_service.js";
+import { PROVIDER_LABEL, defaultModel, defaultProvider, isConfigured, synthesizeVoice } from "../services/voice_service.js";
 import { storeAsset } from "../services/recording_service.js";
 import { generateSubtitles } from "../services/subtitle_service.js";
 import { loadAssetsForRender, timelineAssetIds, logActivity } from "./util.js";
@@ -17,11 +17,14 @@ async function ensureVoices(timeline, { projectId, userId, ctx }) {
   const missing = timeline.scenes.filter((s) => s.voiceStale && s.narration);
   if (!missing.length) return false;
   const [last] = await db.select().from(voiceovers).where(and(eq(voiceovers.projectId, projectId), eq(voiceovers.status, "completed"))).orderBy(desc(voiceovers.createdAt)).limit(1);
-  const cfg = { model: last?.model && last.model !== "mock" ? last.model : "timbre-v3.0", voice: last?.voice || "Shivani", language: last?.language || "en-IN", speed: last?.speed || 1 };
+  // Reuse the provider and voice of the latest voiceover when that provider is still configured; otherwise the server default.
+  const provider = last && isConfigured(last.provider) ? last.provider : defaultProvider();
+  const sameProvider = last?.provider === provider;
+  const cfg = { provider, model: sameProvider && last.model && last.model !== "mock" ? last.model : defaultModel(provider), voice: sameProvider ? last.voice : (provider === "gnani" ? "Shivani" : last?.voice || "21m00Tcm4TlvDq8ikWAM"), language: last?.language || "en-IN", speed: sameProvider ? last.speed || 1 : 1 };
   let i = 0;
   for (const s of missing) {
-    ctx.log(`Generating narration audio for adapted scene “${s.title}” (${gnaniConfigured() ? "Gnani.ai" : "MOCK provider"})`);
-    const out = await synthesize({ text: s.narration, ...cfg });
+    ctx.log(`Generating narration audio for adapted scene “${s.title}” (${PROVIDER_LABEL[provider]})`);
+    const out = await synthesizeVoice({ text: s.narration, ...cfg });
     const a = await storeAsset({ user: { id: userId }, projectId, kind: "audio", name: `Adapted voiceover – ${s.title}.wav`, buf: out.audio, sceneId: s.id, meta: { provider: out.provider, isMock: out.isMock, adapted: true } });
     s.voice = { assetId: a.id, duration: a.durationSec || out.durationSec, offset: 0, isMock: out.isMock };
     s.duration = Math.round(((s.voice.duration || s.duration) + 0.4) * 10) / 10; s.voiceStale = false;

@@ -15,8 +15,8 @@ Long operations return a **job** (`GET /jobs/:id` for status/progress/log).
 | POST `/projects/:id/analyze`, GET/PUT `/projects/:id/analysis` | AI analysis; edit/approve |
 | GET `/script/options`; GET/POST `/projects/:id/scripts` | List / generate script |
 | GET/PUT/DELETE `/scripts/:id`, POST `/scripts/:id/approve` `/regenerate`, POST `/scripts/:id/scenes/:sceneId/regenerate` | Edit, approve (edits reset approval), regenerate |
-| GET `/voice/catalog`; POST `/voice/preview` | Gnani models/voices/languages; audio preview (WAV) |
-| POST `/scripts/:id/voiceover` `{voice,model,language,speed,sceneIds?}` | Per-scene TTS (script must be approved) |
+| GET `/voice/catalog`; POST `/voice/preview` | Providers (`gnani`, `elevenlabs`) with models/voices/languages; audio preview (WAV) |
+| POST `/scripts/:id/voiceover` `{provider?,voice,model?,language,speed,sceneIds?}` | Per-scene TTS (script must be approved). `provider` defaults to the server default; naming one that has no key returns 400. |
 | GET `/scripts/:id/voiceovers`; PUT `/voiceovers/:id/activate` | History, choose active take |
 | GET/POST `/projects/:id/assets` (multipart `file`,`kind`,`sceneId?`), PUT/DELETE `/assets/:id`, GET `/assets/:id/file[?download=1]` | Assets, Range-capable file streaming |
 | GET `/playwright/status`; GET/POST `/projects/:id/walkthroughs`; GET `/walkthroughs/:id`; PUT `/walkthroughs/:id/plan`; POST `/walkthroughs/:id/approve` `/run` | Browser-agent workflow (inspect → plan → approve → run job) |

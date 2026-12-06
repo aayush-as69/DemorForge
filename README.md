@@ -109,7 +109,9 @@ Copy `.env.example` to `.env`. Secrets are only ever read server-side.
 | `APP_SECRET` | ✅ in prod | Encrypts temporary walkthrough credentials (AES-256-GCM). **The server refuses to start in production** if it is missing, a placeholder, or shorter than 32 characters. Generate: `openssl rand -base64 48`. |
 | `TRUSTED_PROXY_COUNT` | – | Reverse proxies in front of the app whose `X-Forwarded-*` headers are trusted (default `0`). Set `1` behind one proxy/load balancer. Required for correct per-client rate limiting and HTTPS detection behind a proxy. |
 | `LLM_PROVIDER` / `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | – | `openai` (any OpenAI-compatible API) or `anthropic`. Without a key, deterministic evidence-only generators run and results are labelled `heuristic`. |
-| `GNANI_API_KEY` / `GNANI_BASE_URL` / `GNANI_MODEL` | – | Real Gnani.ai voices. Without a key a labelled **MOCK** voice is used. |
+| `GNANI_API_KEY` / `GNANI_BASE_URL` / `GNANI_MODEL` | – | Real Gnani.ai voices. |
+| `ELEVENLABS_API_KEY` / `ELEVENLABS_MODEL` / `ELEVENLABS_BASE_URL` | – | Real ElevenLabs voices (default model `eleven_multilingual_v2`). Use either or both; choose per generation in Voice Studio. |
+| `VOICE_PROVIDER` | `auto` | Default provider: `auto` (first key found), `gnani` or `elevenlabs`. With no key at all a labelled **MOCK** voice is used. |
 | `GITHUB_TOKEN` | – | Higher rate limits and private repos. |
 | `STORAGE_DRIVER` | – | `local` (default, `./storage`) or `s3`. |
 | `STORAGE_DIR`, `S3_*` | – | Local path, or bucket / region / endpoint / keys for S3-compatible storage (MinIO, R2, Spaces). |
@@ -155,7 +157,7 @@ docs/API.md        REST reference
 
 DemoForge labels anything that isn't the real thing:
 
-- **Voice:** without `GNANI_API_KEY` the MOCK provider (tone blips timed to the text) is used and labelled in the UI, history, timeline and export metadata. If a key is set and Gnani errors, the error is shown — it never silently falls back to mock.
+- **Voice:** without `GNANI_API_KEY` or `ELEVENLABS_API_KEY` the MOCK provider (tone blips timed to the text) is used and labelled in the UI, history, timeline and export metadata. If a key is set and Gnani errors, the error is shown — it never silently falls back to mock.
 - **AI text:** without an LLM key, results are labelled `heuristic` and only use evidence found in the source.
 - **Subtitles** are *aligned* to the measured voiceover duration, not ASR-transcribed.
 - **Rendering:** transitions are `cut` and `fade`; highlights are `outline` and `spotlight`. Blur-behind-focus and animated overlay images are not implemented.
@@ -217,7 +219,7 @@ The image bundles FFmpeg and Chromium. Health check: `GET /api/health`.
 | `relation "users" does not exist` | Run `npm run db:push` against the same `DATABASE_URL`. |
 | Tests fail immediately | Tests need a migrated database and `.env` (`npm test` loads it with `--env-file`). |
 | Settings shows Playwright **missing** | `npx playwright install chromium` (Linux also: `npx playwright install-deps chromium`). |
-| Voiceover sounds like beeps | No `GNANI_API_KEY` — the labelled MOCK provider is active. |
+| Voiceover sounds like beeps | No voice key (`GNANI_API_KEY` or `ELEVENLABS_API_KEY`) — the labelled MOCK provider is active. |
 | Walkthrough refuses a URL | Private/loopback targets are blocked. For local testing only, set `ALLOW_PRIVATE_TARGETS=true`. |
 | Sign-in fails with "Cross-origin request blocked" behind a proxy | Forward `x-forwarded-host` / `x-forwarded-proto` **and** set `TRUSTED_PROXY_COUNT=1` so they are honoured. |
 | Server exits immediately in production | Read the message: it names the invalid setting (`APP_SECRET`, `ALLOW_PRIVATE_TARGETS`, a numeric limit, …). |
