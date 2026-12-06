@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Layers, FileVideo, AudioLines, Activity, FolderOpen, Plus, ArrowRight, Sparkles, Clock, GitBranch, Globe, LayoutTemplate } from "lucide-react";
 import { api, useLoad, ago } from "@/components/api";
 import { useApp } from "@/components/shell";
+import { ProjectThumb, projectStatus } from "@/components/project-parts";
 import { Btn, Card, CardHead, Badge, Empty, Skeleton, PageHead, statusTone, ErrorBox, IconTile, cx } from "@/components/ui";
 
 const TONES = {
@@ -36,6 +37,14 @@ export default function Dashboard() {
         <Stat label="Draft scripts" value={t.drafts} note="awaiting approval" icon={AudioLines} tone="blue" />
         <Stat label="Processing" value={t.processing} note="real FFmpeg jobs" icon={Activity} tone="amber" />
       </div>
+      {t.projects === 0 && (
+        <Card className="mt-4 p-5">
+          <h2 className="text-sm font-semibold">Make your first demo video</h2>
+          <p className="mt-1 text-xs text-mute">Four steps from a repository to an MP4. You approve the script before anything is recorded or rendered.</p>
+          <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[["Create a project", "Import a GitHub repo or a live site.", "/projects?new=1"], ["Review the analysis", "Check the verified features.", "/analyzer"], ["Approve a script", "Edit scenes and narration.", "/script"], ["Edit and export", "Trim on the timeline, render an MP4.", "/editor"]].map(([h, d, href], i) => (
+            <li key={h}><Link href={href} className="block h-full rounded-lg border border-line2 p-3 transition hover:border-violet-line hover:bg-[#1b1a22]"><span className="text-[11px] font-semibold text-accent">Step {i + 1}</span><b className="mt-0.5 block text-[13px]">{h}</b><span className="text-[11px] text-mute">{d}</span></Link></li>))}</ol>
+        </Card>
+      )}
       {data.jobs.length > 0 && (
         <Card className="mt-4"><CardHead title="Processing now" />
           <div className="divide-y divide-line">{data.jobs.map((j) => <div key={j.id} className="flex items-center gap-3 px-4 py-2.5 text-sm"><Badge tone={statusTone(j.status)}>{j.status}</Badge><span className="flex-1 truncate">{j.label}</span><div className="h-1 w-32 overflow-hidden rounded-full bg-[#2a2b30]"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${j.progress}%` }} /></div><span className="w-9 text-right text-xs tabular-nums text-mute">{j.progress}%</span></div>)}</div></Card>
@@ -45,8 +54,8 @@ export default function Dashboard() {
           {data.recentProjects.length === 0 ? <div className="p-4"><Empty title="Your first project starts here" hint="Import a repository or deployed app. DemoForge will inspect the real implementation before drafting a script."><Link href="/projects?new=1"><Btn variant="primary"><Plus size={14} />Import a project</Btn></Link></Empty></div> :
             <div className="divide-y divide-line px-4">{data.recentProjects.map((p) => (
               <Link key={p.id} href="/analyzer" onClick={() => setProjectId(p.id)} className="flex items-center gap-3 py-3.5 transition hover:opacity-90">
-                <IconTile className="h-10 w-10 border-[#39344a] bg-gradient-to-br from-[#252232] to-[#1c1d22]"><FolderOpen size={16} /></IconTile>
-                <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><SourceMark type={p.sourceType} /><span className="truncate text-[13px] font-semibold">{p.name}</span></div><div className="mt-0.5 truncate text-[11px] text-[#888a93]">{p.description || p.repoUrl || p.siteUrl || "No description"}</div></div>
+                <ProjectThumb project={p} className="h-10 w-14" />
+                <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><SourceMark type={p.sourceType} /><span className="truncate text-[13px] font-semibold">{p.name}</span><Badge tone={projectStatus(p).tone}>{projectStatus(p).label}</Badge></div><div className="mt-0.5 truncate text-[11px] text-[#888a93]">{p.description || p.repoUrl || p.siteUrl || "No description"}</div></div>
                 <span className="hidden text-[11px] text-[#898b95] sm:block">{p.counts?.scripts ?? 0} scripts · {p.counts?.drafts ?? 0} drafts · {p.counts?.exports ?? 0} exports</span><span className="text-[11px] text-[#898b95]">{ago(p.updatedAt)}</span>
               </Link>))}</div>}
         </Card>
