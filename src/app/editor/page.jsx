@@ -7,11 +7,12 @@ import { useApp, NeedProject } from "@/components/shell";
 import { Btn, Badge, Field, Select, Notice, ErrorBox, Empty, Spinner, statusTone, useToast } from "@/components/ui";
 import { Preview } from "@/components/editor/preview";
 import { SceneInspector, VideoSettings } from "@/components/editor/scene-inspector";
+import { MediaLibrary } from "@/components/editor/media-library";
 import { TimelinePanel } from "@/components/editor/timeline-panel";
 import { useEditorHistory } from "@/hooks/use-editor-history";
 import { useEditorPlayback } from "@/hooks/use-editor-playback";
 import { useEditorSave } from "@/hooks/use-editor-save";
-import { PPS_DEFAULT, RES, offsetsOf, reorderScenes, splitError, splitScene, totalOf } from "@/lib/timeline";
+import { PPS_DEFAULT, RES, offsetsOf, reorderScenes, setSceneVisual, splitError, splitScene, totalOf } from "@/lib/timeline";
 
 function Inner() {
   const { project } = useApp(); const toast = useToast(); const sp = useSearchParams();
@@ -51,6 +52,8 @@ function Inner() {
     apply((n) => { splitScene(n, si, at); }); toast("Scene split — regenerate captions in the Subtitles studio");
   };
   const select = (id, at) => { setSel(id); pb.seek(at); };
+  const usedIds = useMemo(() => new Set((tl?.scenes || []).flatMap((x) => [x.visual?.assetId, x.voice?.assetId]).filter(Boolean)), [tl]);
+  const placeAsset = (a) => { if (si < 0) return; apply((n) => setSceneVisual(n, si, a)); toast(`Placed “${a.name}” on ${scene.title}`); };
   const create = async () => {
     setCreating({ ...creating, busy: true }); setErr("");
     try { const r = await api(`/projects/${project.id}/drafts`, { method: "POST", body: { scriptId: creating.scriptId, resolution: creating.resolution } }); setDid(r.draft.id); drafts.reload(true); toast("Draft created from your approved script, voiceover and footage"); }
@@ -71,12 +74,13 @@ function Inner() {
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
         <Select aria-label="Draft" className="!w-56" value={did || ""} onChange={(e) => { if (dirty && !confirm("Discard unsaved changes?")) return; setDid(e.target.value); }}>{drafts.data.drafts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
-        <Badge tone={statusTone(draft?.status)}>{draft?.status}</Badge>{dirty && <Badge tone="warn">unsaved</Badge>}
+        <span className="max-w-[16rem] truncate text-sm font-semibold" title={project.name}>{project.name}</span><Badge tone={statusTone(draft?.status)}>{draft?.status}</Badge><span role="status" className={dirty || saving ? "text-xs text-warn" : "text-xs text-dim"}>{saving ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
         <Btn size="sm" onClick={h.undo} disabled={!h.canUndo} aria-label="Undo">↶ Undo</Btn><Btn size="sm" onClick={h.redo} disabled={!h.canRedo} aria-label="Redo">↷ Redo</Btn>
         <label className="ml-2 flex items-center gap-1 text-xs text-mute">Zoom<input type="range" min={14} max={120} value={pps} onChange={(e) => setPps(Number(e.target.value))} className="w-24 accent-accent" /></label>
-        <div className="ml-auto flex items-center gap-2"><ErrorBox error={err} /><Btn size="sm" onClick={save} loading={saving} disabled={!dirty}>Save</Btn><Btn size="sm" variant="primary" onClick={approve}>Approve for export</Btn><Link href="/exports"><Btn size="sm" variant="ok">Exports →</Btn></Link></div>
+        <div className="ml-auto flex items-center gap-2"><ErrorBox error={err} /><Btn size="sm" onClick={save} loading={saving} disabled={!dirty}>Save</Btn><Btn size="sm" variant="primary" onClick={approve}>Approve for export</Btn><Link href="/exports"><Btn size="sm" variant="ok">Export</Btn></Link></div>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[1fr_340px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)_340px]">
+        <aside className="hidden min-h-0 border-r border-line bg-panel lg:block" aria-label="Media library"><MediaLibrary assets={assetList} selectedSceneTitle={scene?.title} usedIds={usedIds} onUse={placeAsset} /></aside>
         <div className="min-h-[260px] min-w-0 bg-bg"><Preview tl={tl} assets={assets} t={pb.t} playing={pb.playing} setT={pb.setT} setPlaying={pb.setPlaying} /></div>
         <div className="max-h-[40vh] overflow-y-auto border-l border-line bg-panel p-3 lg:max-h-none">
           <SceneInspector scene={scene} si={si} sel={sel} apply={apply} assets={assets} assetList={assetList} onSplit={split} onDelete={del} />

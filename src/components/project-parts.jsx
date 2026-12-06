@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Github, Globe, MoreHorizontal, Pencil, PenLine, Trash2 } from "lucide-react";
+import { GitBranch, Globe, MoreHorizontal, Pencil, PenLine, Trash2 } from "lucide-react";
 import { Btn, Field, Input, Modal, Textarea, ErrorBox, cx } from "./ui";
 import { api } from "./api";
 
 const HUES = [262, 280, 245, 300, 226, 320];
 const hue = (s) => HUES[[...String(s)].reduce((n, c) => n + c.charCodeAt(0), 0) % HUES.length];
-const SOURCE_ICON = { github: Github, website: Globe, manual: PenLine };
+const SOURCE_ICON = { github: GitBranch, website: Globe, manual: PenLine };
 
 /** Generated cover (not a screenshot): colour comes from the project id, initials from its name. */
 export function ProjectThumb({ project, className }) {
