@@ -15,6 +15,9 @@ const csp = [
   "object-src 'none'",
 ].join("; ");
 
+// The public marketing page loads two Google Fonts stylesheets; every other route keeps the strict policy above.
+const landingCsp = csp.replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com").replace("font-src 'self' data:", "font-src 'self' data: https://fonts.gstatic.com");
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -30,7 +33,15 @@ const nextConfig = {
   serverExternalPackages: ["playwright", "playwright-core", "ffmpeg-static", "@ffprobe-installer/ffprobe", "pg"],
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    const withCsp = (value) => securityHeaders.map((h) => (h.key === "Content-Security-Policy" ? { ...h, value } : h));
+    return [
+      { source: "/((?!welcome|landing).*)", headers: securityHeaders },
+      { source: "/welcome", headers: withCsp(landingCsp) },
+      { source: "/landing/:path*", headers: withCsp(landingCsp) },
+    ];
+  },
+  async rewrites() {
+    return [{ source: "/welcome", destination: "/landing/index.html" }];
   },
 };
 export default nextConfig;

@@ -185,7 +185,7 @@ Browser journey: `npm run test:e2e` drives a production build in a real browser 
 
 ## Landing page
 
-`landing/index.html` is a self-contained marketing page (no build step). Open it in a browser, or host the folder on GitHub Pages, Netlify or any static host.
+`public/landing/index.html` is a self-contained marketing page (no build step). The app serves it at `/welcome`; you can also open the file directly or host the folder on GitHub Pages, Netlify or any static host.
 
 ## Deployment
 

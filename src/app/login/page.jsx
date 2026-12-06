@@ -48,6 +48,7 @@ export default function Login() {
             : <Btn variant="primary" size="lg" className="w-full" loading={busy} type="submit">{mode === "login" ? "Sign in" : "Create account"}</Btn>}
         </div>
         <button type="button" className="mt-4 w-full text-center text-xs text-[#b8aaff] hover:text-[#d6ccff]" onClick={switchMode}>{mode === "login" ? "No account? Register" : "Have an account? Sign in"}</button>
+        <a href="/welcome" className="mt-2 block text-center text-xs text-mute hover:text-white">What is DemoForge?</a>
       </form>
     </div>
   );
