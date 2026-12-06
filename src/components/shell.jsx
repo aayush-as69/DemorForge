@@ -5,12 +5,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, useLoad } from "./api";
 import { ImportDialog } from "./import-dialog";
 import { ToastProvider, Btn, Spinner, Empty, cx, useToast } from "./ui";
-import { LayoutDashboard, FolderKanban, ScanSearch, PenLine, AudioLines, Globe, Wand2, Video, Images, Captions, Clapperboard, LayoutTemplate, Download, Settings, ChevronRight, ChevronDown, Search, Plus, Menu, LogOut, FolderOpen, Activity } from "lucide-react";
+import { LayoutDashboard, FolderKanban, ScanSearch, PenLine, AudioLines, Globe, Wand2, Video, Images, Captions, Clapperboard, LayoutTemplate, Download, Settings, ChevronRight, ChevronDown, Search, Plus, Menu, LogOut, FolderOpen, Activity, UserRound } from "lucide-react";
 
 const NAV = [
   ["Workspace", [["/", "Dashboard", LayoutDashboard], ["/projects", "Projects", FolderKanban], ["/analyzer", "AI Analyzer", ScanSearch]]],
-  ["Production", [["/script", "Script Studio", PenLine], ["/voice", "Voice Studio", AudioLines], ["/walkthrough", "Website Walkthrough", Globe], ["/director", "Story Director", Wand2], ["/recordings", "Recordings", Video], ["/assets", "Assets", Images], ["/subtitles", "Subtitles", Captions], ["/editor", "Video Editor", Clapperboard]]],
-  ["Library", [["/templates", "Templates", LayoutTemplate], ["/exports", "Exports", Download], ["/settings", "Settings", Settings]]],
+  ["Production", [["/script", "Script Studio", PenLine], ["/voice", "Voice Studio", AudioLines], ["/walkthrough", "Website Walkthrough", Globe], ["/director", "Story Director", Wand2], ["/recordings", "Recordings", Video]]],
+  ["Editing", [["/editor", "Video Editor", Clapperboard], ["/subtitles", "Subtitles", Captions], ["/assets", "Assets", Images]]],
+  ["Library", [["/templates", "Templates", LayoutTemplate], ["/exports", "Exports", Download]]],
+  ["Account", [["/settings", "Settings", Settings], ["/profile", "Profile", UserRound]]],
 ];
 const FLAT = NAV.flatMap(([, items]) => items);
 const Ctx = createContext(null);
@@ -44,6 +46,8 @@ function ShellInner({ children }) {
   const [open, setOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [q, setQ] = useState(""); const [qOpen, setQOpen] = useState(false);
+  const [closed, setClosed] = useState(() => { try { return JSON.parse(localStorage.getItem("df_nav_closed") || "[]"); } catch { return []; } });
+  const toggleGroup = (g) => setClosed((c) => { const n = c.includes(g) ? c.filter((x) => x !== g) : [...c, g]; try { localStorage.setItem("df_nav_closed", JSON.stringify(n)); } catch { /* storage unavailable */ } return n; });
 
   useEffect(() => {
     const k = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); document.getElementById("df-search")?.focus(); } };
@@ -102,15 +106,18 @@ function ShellInner({ children }) {
             <ChevronRight size={14} className="text-[#737681]" />
           </Link>
           <nav className="flex-1 overflow-y-auto px-1" aria-label="Main">
-            {NAV.map(([group, items]) => (
-              <div key={group} className="mb-5">
-                <div className="px-2.5 pb-2 text-[9px] font-bold uppercase tracking-[.13em] text-[#656873]">{group}</div>
-                {items.map(([href, label, Icon]) => {
+            {NAV.map(([group, items]) => {
+              const isClosed = closed.includes(group) && !items.some(([h]) => (h === "/" ? path === "/" : path.startsWith(h)));
+              return (
+              <div key={group} className="mb-4">
+                <button type="button" onClick={() => toggleGroup(group)} aria-expanded={!isClosed} className="flex w-full items-center justify-between rounded px-2.5 pb-1.5 pt-1 text-[9px] font-bold uppercase tracking-[.13em] text-[#656873] transition hover:text-[#a2a3ac]">{group}<ChevronDown size={11} className={cx("transition-transform", isClosed && "-rotate-90")} /></button>
+                {!isClosed && items.map(([href, label, Icon]) => {
                   const active = href === "/" ? path === "/" : path.startsWith(href);
-                  return <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined} className={cx("relative my-px flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] leading-snug transition", active ? "nav-active bg-[#24212f] text-[#eeeaff]" : "text-[#a2a3ac] hover:bg-[#1a1b1f] hover:text-[#e9e8ed]")}><Icon size={16} strokeWidth={1.8} className={active ? "text-[#b2a5ff]" : "text-[#787a83]"} />{label}{href === "/projects" && list.length > 0 && <span className="ml-auto rounded-md bg-[#27292e] px-1.5 py-px text-[11px] text-[#b1b2ba]">{list.length}</span>}</Link>;
+                  return <Link key={href} href={href} title={label} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined} className={cx("relative my-px flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13px] leading-snug transition", active ? "nav-active bg-[#24212f] text-[#eeeaff]" : "text-[#a2a3ac] hover:bg-[#1a1b1f] hover:text-[#e9e8ed]")}><Icon size={16} strokeWidth={1.8} className={active ? "text-[#b2a5ff]" : "text-[#787a83]"} />{label}{href === "/projects" && list.length > 0 && <span className="ml-auto rounded-md bg-[#27292e] px-1.5 py-px text-[11px] text-[#b1b2ba]">{list.length}</span>}</Link>;
                 })}
               </div>
-            ))}
+              );
+            })}
           </nav>
           <div className="border-t border-[#24252a] px-1.5 pt-3">
             <div className="flex items-center gap-2.5 px-1.5">

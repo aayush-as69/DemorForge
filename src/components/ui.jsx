@@ -51,8 +51,8 @@ export const ErrorBox = ({ error, children }) => error ? <div role="alert" class
 export const Notice = ({ tone = "warn", children }) => <div className={cx("rounded-lg border px-3 py-2.5 text-sm", tone === "warn" ? "border-[#463925] bg-[#242016] text-[#e5c78e]" : tone === "ok" ? "border-[#2c4534] bg-[#172019] text-[#a4d9ae]" : "border-[#383046] bg-[#1d1a25] text-[#c0b4ff]")}>{children}</div>;
 export const Skeleton = ({ className = "h-20" }) => <div className={cx("skeleton", className)} />;
 
-export const Field = ({ label, hint, children, className }) => (
-  <label className={cx("block text-xs", className)}><span className="mb-1.5 block font-medium text-[#a8a9b1]">{label}</span>{children}{hint && <span className="mt-1 block text-[11px] text-dim">{hint}</span>}</label>
+export const Field = ({ label, hint, error, children, className }) => (
+  <label className={cx("block text-xs", className)}><span className="mb-1.5 block font-medium text-[#a8a9b1]">{label}</span>{children}{error ? <span role="alert" className="mt-1 block text-[11px] text-bad">{error}</span> : hint && <span className="mt-1 block text-[11px] text-dim">{hint}</span>}</label>
 );
 const inputCls = "w-full rounded-[7px] border border-line2 bg-[#111214] px-2.5 py-2 text-sm text-[#e5e5e9] placeholder:text-[#676a74] transition focus:border-[#7466bb] focus:outline-none focus:ring-2 focus:ring-[#a693ff1b]";
 export const Input = ({ className, ...p }) => <input {...p} className={cx(inputCls, className)} />;

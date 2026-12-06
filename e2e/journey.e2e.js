@@ -34,9 +34,9 @@ test("unauthenticated visitors are sent to the login page", async () => {
 
 test("register, land on the studio, and create a project", async () => {
   await page.getByRole("button", { name: "No account? Register" }).click();
-  await page.getByLabel("Name").fill("E2E User");
+  await page.getByLabel("Name", { exact: true }).fill("E2E User");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("correct horse battery");
+  await page.locator("input[autocomplete=new-password]").fill("correct horse battery");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL(`${BASE}/`);
   await page.getByRole("button", { name: "Sign out" }).waitFor();
