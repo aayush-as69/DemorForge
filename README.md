@@ -183,6 +183,10 @@ Covers authentication and permissions, SSRF helpers, GitHub import (mocked API),
 
 Browser journey: `npm run test:e2e` drives a production build in a real browser (sign-up, project, editor, sign-out). Editor logic (undo/redo, split, reorder) lives in `src/lib/timeline.js` and is unit-tested.
 
+## Landing page
+
+`landing/index.html` is a self-contained marketing page (no build step). Open it in a browser, or host the folder on GitHub Pages, Netlify or any static host.
+
 ## Deployment
 
 1. `npm run build && npm start` behind HTTPS.
