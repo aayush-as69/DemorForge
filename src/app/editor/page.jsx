@@ -7,6 +7,7 @@ import { useApp, NeedProject } from "@/components/shell";
 import { Btn, Badge, Field, Select, Notice, ErrorBox, Empty, Spinner, statusTone, useToast } from "@/components/ui";
 import { Preview } from "@/components/editor/preview";
 import { SceneInspector, VideoSettings } from "@/components/editor/scene-inspector";
+import { useConfirm } from "@/components/project-parts";
 import { MediaLibrary } from "@/components/editor/media-library";
 import { TimelinePanel } from "@/components/editor/timeline-panel";
 import { useEditorHistory } from "@/hooks/use-editor-history";
@@ -27,6 +28,7 @@ function Inner() {
   const [creating, setCreating] = useState({ scriptId: "", resolution: "1920x1080", busy: false });
 
   const h = useEditorHistory();
+  const [ask, confirmDialog] = useConfirm();
   const { tl, apply, dirty } = h;
   const total = totalOf(tl);
   const pb = useEditorPlayback({ total, undo: h.undo, redo: h.redo });
@@ -72,8 +74,9 @@ function Inner() {
 
   return (
     <div className="flex h-full flex-col">
+      {confirmDialog}
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
-        <Select aria-label="Draft" className="!w-56" value={did || ""} onChange={(e) => { if (dirty && !confirm("Discard unsaved changes?")) return; setDid(e.target.value); }}>{drafts.data.drafts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
+        <Select aria-label="Draft" className="!w-56" value={did || ""} onChange={async (e) => { const v = e.target.value; if (dirty && !(await ask({ title: "Discard unsaved changes?", description: "Switching drafts will lose edits you have not saved.", confirmLabel: "Discard" }))) return; setDid(v); }}>{drafts.data.drafts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
         <span className="max-w-[16rem] truncate text-sm font-semibold" title={project.name}>{project.name}</span><Badge tone={statusTone(draft?.status)}>{draft?.status}</Badge><span role="status" className={dirty || saving ? "text-xs text-warn" : "text-xs text-dim"}>{saving ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
         <Btn size="sm" onClick={h.undo} disabled={!h.canUndo} aria-label="Undo">↶ Undo</Btn><Btn size="sm" onClick={h.redo} disabled={!h.canRedo} aria-label="Redo">↷ Redo</Btn>
         <label className="ml-2 flex items-center gap-1 text-xs text-mute">Zoom<input type="range" min={14} max={120} value={pps} onChange={(e) => setPps(Number(e.target.value))} className="w-24 accent-accent" /></label>

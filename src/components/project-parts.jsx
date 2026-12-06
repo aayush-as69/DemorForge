@@ -88,3 +88,12 @@ export function EditProjectDialog({ project, onSaved, onClose }) {
     </Modal>
   );
 }
+
+/** Promise-based confirmation: `if (!(await ask({ title, description, confirmLabel }))) return;` — render `dialog` once. */
+export function useConfirm() {
+  const [req, setReq] = useState(null);
+  const ask = (opts) => new Promise((resolve) => setReq({ ...opts, resolve }));
+  const finish = (v) => { req?.resolve(v); setReq(null); };
+  const dialog = req ? <ConfirmDialog title={req.title} description={req.description} confirmLabel={req.confirmLabel || "Continue"} onConfirm={() => finish(true)} onClose={() => finish(false)} /> : null;
+  return [ask, dialog];
+}

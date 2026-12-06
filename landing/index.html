@@ -119,6 +119,16 @@ pre .c{color:#7f84a0}
 .tabs + pre{margin-top:14px}
 .hostnote{margin-top:20px;max-width:46em;font-size:15.5px;color:var(--mute)}
 
+
+/* faq */
+.faq{margin-top:40px;max-width:760px;border-top:1px solid var(--paper2)}
+.faq details{border-bottom:1px solid var(--paper2);padding:18px 0}
+.faq summary{font:700 20px var(--display);cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:var(--violet);font-weight:500}
+.faq details[open] summary::after{content:"\2212"}
+.faq p{margin-top:10px;color:var(--mute);font-size:16.5px;max-width:60ch}
+
 /* close */
 .close{text-align:left}
 .close h2{max-width:14ch;font-size:clamp(40px,6.5vw,84px)}
@@ -221,6 +231,19 @@ npm run db:push
 npx playwright install chromium
 npm run dev</pre>
     <p class="hostnote">To host it, the repo includes a Render blueprint (<code>render.yaml</code>). Add an LLM key such as OpenAI or Groq to turn on analysis and scripts.</p>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <h2>Questions.</h2>
+    <div class="faq">
+      <details><summary>Do I need an AI key?</summary><p>No. Without one, analysis and scripts use a built-in rule-based generator and voiceover uses a clearly labelled placeholder. Add an OpenAI-compatible key (OpenAI, Groq and others) for better scripts, and a Gnani key for real voices.</p></details>
+      <details><summary>Where does my code go?</summary><p>Your repo is read through the GitHub API by your own server. It is sent to an AI provider only if you configure a key, and only the evidence needed for the analysis.</p></details>
+      <details><summary>Can it record a site that needs a login?</summary><p>Yes, with a test account you provide and explicitly consent to use. The agent records only after you approve the plan, and the credentials are wiped when the run ends.</p></details>
+      <details><summary>Where are videos stored?</summary><p>On local disk by default, or in any S3-compatible bucket such as Cloudflare R2. Renders are produced by FFmpeg on your server.</p></details>
+      <details><summary>What does it cost?</summary><p>The software is free under the MIT license. You pay for your hosting and for any AI or voice provider you choose to connect.</p></details>
+    </div>
   </div>
 </section>
 
